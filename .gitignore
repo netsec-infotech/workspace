@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Next.js build output
+client/.next/
+client/out/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+server/.env
+client/.env
+client/.env.local
+
+# Persistent local uploads (never commit user files)
+server/storage/
+server/uploads/
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+tmp/
+.DS_Store
+Thumbs.db
+
+# Backups (keep out of repo)
+backups/
+*.sql.gz
+*.dump

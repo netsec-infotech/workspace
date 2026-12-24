@@ -1,0 +1,242 @@
+const { pool } = require('./index');
+
+async function migrateEmployees() {
+  const client = await pool.connect();
+  try {
+    console.log('Migrating employees table in PostgreSQL...');
+    await client.query('BEGIN');
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS employees (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(150) NOT NULL,
+        email VARCHAR(150) NOT NULL,
+        phone VARCHAR(50),
+        alternate_phone VARCHAR(50),
+        employee_id VARCHAR(50) UNIQUE NOT NULL,
+        designation VARCHAR(150),
+        department VARCHAR(100),
+        work_type VARCHAR(50) DEFAULT 'Office',
+        joining_date VARCHAR(50),
+        experience VARCHAR(50) DEFAULT '1.5 Years',
+        status VARCHAR(50) DEFAULT 'Active',
+        role VARCHAR(100) DEFAULT 'Team Lead',
+        access_level VARCHAR(100) DEFAULT 'Management',
+        last_login VARCHAR(100),
+        tags JSONB DEFAULT '[]',
+        avatar_img TEXT,
+        avatar_initials VARCHAR(10),
+        avatar_bg VARCHAR(50) DEFAULT 'bg-blue-600',
+        reporting_manager VARCHAR(150),
+        location VARCHAR(150),
+        dob VARCHAR(50),
+        gender VARCHAR(50),
+        blood_group VARCHAR(20),
+        employment_type VARCHAR(50) DEFAULT 'Full Time',
+        probation_period VARCHAR(50) DEFAULT '3 Months',
+        confirmation_date VARCHAR(50),
+        address TEXT,
+        city VARCHAR(100),
+        state VARCHAR(100),
+        country VARCHAR(100) DEFAULT 'India',
+        pincode VARCHAR(20),
+        monthly_salary VARCHAR(50) DEFAULT '₹85,000',
+        annual_ctc VARCHAR(50) DEFAULT '₹5,10,000',
+        performance_score INT DEFAULT 85,
+        performance_rating VARCHAR(50) DEFAULT 'Very Good',
+        attendance_summary JSONB DEFAULT '{"present": 20, "absent": 3, "halfDay": 2, "leave": 0}',
+        leave_summary JSONB DEFAULT '{"total": 12, "used": 6, "remaining": 6}',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // Check count
+    const { rows } = await client.query('SELECT COUNT(*) FROM employees');
+    if (parseInt(rows[0].count, 10) === 0) {
+      console.log('Seeding initial employees data...');
+      await client.query(`
+        INSERT INTO employees (
+          id, name, email, phone, alternate_phone, employee_id, designation, department,
+          work_type, joining_date, experience, status, role, access_level, last_login,
+          tags, avatar_img, avatar_initials, avatar_bg, reporting_manager, location,
+          dob, gender, blood_group, employment_type, probation_period, confirmation_date,
+          address, city, state, country, pincode, monthly_salary, annual_ctc,
+          performance_score, performance_rating, attendance_summary, leave_summary
+        ) VALUES (
+          1,
+          'Himanshu Chavda',
+          'himanshu@netsecinfotech.com',
+          '+91 98765 43210',
+          '+91 91234 56789',
+          'NSI001',
+          'Project Manager',
+          'Management',
+          'Office',
+          '01 Jan 2024',
+          '1.5 Years',
+          'Active',
+          'Team Lead',
+          'Management',
+          '15 Oct 2026, 10:30 AM',
+          '[{"text": "Team Lead", "color": "bg-purple-50 text-purple-700"}, {"text": "Management", "color": "bg-blue-50 text-blue-700"}, {"text": "Full Time", "color": "bg-slate-100 text-slate-700"}]',
+          '',
+          'HC',
+          'bg-blue-600',
+          'Rahul Patel',
+          'Vadodara, Gujarat',
+          '12 Apr 2000',
+          'Male',
+          'B+',
+          'Full Time',
+          '3 Months',
+          '01 Apr 2024',
+          '102, Shreeji Residency, Near Alkapuri, Vadodara, Gujarat, 390007',
+          'Vadodara',
+          'Gujarat',
+          'India',
+          '390007',
+          '₹85,000',
+          '₹5,10,000',
+          85,
+          'Very Good',
+          '{"present": 20, "absent": 3, "halfDay": 2, "leave": 0}',
+          '{"total": 12, "used": 6, "remaining": 6}'
+        ),
+        (
+          2,
+          'Rahul Patel',
+          'rahul@netsecinfotech.com',
+          '+91 98765 43211',
+          '+91 91234 56790',
+          'NSI002',
+          'Senior Developer',
+          'Development',
+          'Hybrid',
+          '15 Mar 2024',
+          '2.0 Years',
+          'Active',
+          'Tech Lead',
+          'Development',
+          '18 Oct 2026, 09:15 AM',
+          '[{"text": "Frontend", "color": "bg-emerald-50 text-emerald-700"}, {"text": "React", "color": "bg-blue-50 text-blue-700"}, {"text": "Full Time", "color": "bg-slate-100 text-slate-700"}]',
+          NULL,
+          'RP',
+          'bg-blue-600',
+          'Himanshu Chavda',
+          'Vadodara, Gujarat',
+          '18 Aug 1997',
+          'Male',
+          'O+',
+          'Full Time',
+          'Completed',
+          '15 Jun 2024',
+          '402, Royal Palms, Gotri Road, Vadodara, Gujarat, 390021',
+          'Vadodara',
+          'Gujarat',
+          'India',
+          '390021',
+          '₹95,000',
+          '₹11,40,000',
+          92,
+          'Outstanding',
+          '{"present": 22, "absent": 1, "halfDay": 1, "leave": 1}',
+          '{"total": 12, "used": 4, "remaining": 8}'
+        ),
+        (
+          3,
+          'Karan Shah',
+          'karan@netsecinfotech.com',
+          '+91 98765 43213',
+          '+91 91234 56791',
+          'NSI003',
+          'UI/UX Designer',
+          'Design',
+          'Office',
+          '10 Apr 2024',
+          '1.2 Years',
+          'Active',
+          'Product Designer',
+          'Design',
+          '16 Oct 2026, 11:20 AM',
+          '[{"text": "UI/UX", "color": "bg-amber-50 text-amber-700"}, {"text": "Design", "color": "bg-pink-50 text-pink-700"}]',
+          NULL,
+          'KS',
+          'bg-purple-600',
+          'Himanshu Chavda',
+          'Vadodara, Gujarat',
+          '05 Dec 1999',
+          'Male',
+          'A+',
+          'Full Time',
+          'Completed',
+          '10 Jul 2024',
+          'B-12, Green City, Manjalpur, Vadodara, Gujarat, 390011',
+          'Vadodara',
+          'Gujarat',
+          'India',
+          '390011',
+          '₹60,000',
+          '₹7,20,000',
+          88,
+          'Very Good',
+          '{"present": 21, "absent": 2, "halfDay": 1, "leave": 1}',
+          '{"total": 12, "used": 5, "remaining": 7}'
+        ),
+        (
+          4,
+          'Priya Sharma',
+          'priya@netsecinfotech.com',
+          '+91 98765 43214',
+          '+91 91234 56792',
+          'NSI004',
+          'Business Analyst',
+          'Business',
+          'Hybrid',
+          '05 May 2024',
+          '1.0 Year',
+          'Active',
+          'Lead BA',
+          'Business',
+          '17 Oct 2026, 02:45 PM',
+          '[{"text": "BA", "color": "bg-cyan-50 text-cyan-700"}, {"text": "Analysis", "color": "bg-emerald-50 text-emerald-700"}]',
+          '',
+          'PS',
+          'bg-pink-600',
+          'Himanshu Chavda',
+          'Ahmedabad, Gujarat',
+          '22 Jan 1998',
+          'Female',
+          'B+',
+          'Full Time',
+          'Completed',
+          '05 Aug 2024',
+          '702, Skyline Tower, SG Highway, Ahmedabad, Gujarat, 380054',
+          'Ahmedabad',
+          'Gujarat',
+          'India',
+          '380054',
+          '₹70,000',
+          '₹8,40,000',
+          90,
+          'Outstanding',
+          '{"present": 23, "absent": 1, "halfDay": 0, "leave": 1}',
+          '{"total": 12, "used": 3, "remaining": 9}'
+        )
+        ON CONFLICT (employee_id) DO NOTHING;
+      `);
+      await client.query("SELECT setval('employees_id_seq', (SELECT MAX(id) FROM employees));");
+    }
+
+    await client.query('COMMIT');
+    console.log('Employees table migration completed successfully!');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Employees migration failed:', err);
+  } finally {
+    client.release();
+    process.exit(0);
+  }
+}
+
+migrateEmployees();
