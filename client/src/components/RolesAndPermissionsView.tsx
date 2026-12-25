@@ -54,12 +54,18 @@ import {
 } from 'lucide-react';
 import { showGlobalToast } from '@/components/Header';
 import CreateRoleView from './CreateRoleView';
+import {
+  getPermissionHierarchy,
+  PermissionAction,
+} from '@/config/navigationRegistry';
 
 export interface RolePermissionMatrixItem {
   view: boolean;
   create: boolean;
   edit: boolean;
   delete: boolean;
+  assign?: boolean;
+  approve?: boolean;
   export: boolean;
 }
 
@@ -68,6 +74,7 @@ export interface SubModuleItem {
   name: string;
   desc: string;
   icon: React.ElementType;
+  actions?: PermissionAction[];
 }
 
 export interface ParentModuleGroup {
@@ -78,192 +85,17 @@ export interface ParentModuleGroup {
   subModules: SubModuleItem[];
 }
 
-// Master Sidebar-Aligned Hierarchical Modules with Nested Submenus
-export const moduleHierarchy: ParentModuleGroup[] = [
-  {
-    id: 'dashboard',
-    name: 'Dashboard',
-    desc: 'Executive analytics, activity counters & system overview',
-    icon: LayoutGrid,
-    subModules: [
-      { id: 'dashboard', name: 'Dashboard Overview', desc: 'Main executive KPI cards, charts and real-time activity', icon: LayoutGrid },
-      { id: 'dashboard_analytics', name: 'Analytics & Insights', desc: 'Detailed business growth and security metrics', icon: BarChart3 },
-    ],
-  },
-  {
-    id: 'services',
-    name: 'Services',
-    desc: 'IT and cybersecurity service catalog, offerings & reports',
-    icon: Layers,
-    subModules: [
-      { id: 'services', name: 'Service Catalog', desc: 'Directory of all active cybersecurity and IT service items', icon: Layers },
-      { id: 'services_categories', name: 'Service Categories', desc: 'Cloud, Endpoint, SOC, and compliance service groups', icon: LayoutGrid },
-      { id: 'service_visits', name: 'Service Visits', desc: 'Onsite visits, technician field dispatches and logs', icon: Briefcase },
-      { id: 'service_reports', name: 'Service Reports', desc: 'Audit inspection sheets and security sign-off reports', icon: FileText },
-    ],
-  },
-  {
-    id: 'clients',
-    name: 'Clients',
-    desc: 'Enterprise accounts, organization profiles & contacts',
-    icon: Building2,
-    subModules: [
-      { id: 'clients', name: 'Client Directory', desc: 'Manage enterprise clients, primary POCs and NDA status', icon: Building2 },
-      { id: 'client_groups', name: 'Client Groups & Tiers', desc: 'Enterprise, SME and Govt contract classifications', icon: Users },
-    ],
-  },
-  {
-    id: 'projects',
-    name: 'Projects',
-    desc: 'Cybersecurity projects, penetration tests & implementations',
-    icon: FolderKanban,
-    subModules: [
-      { id: 'projects', name: 'All Projects', desc: 'Portfolio of active client engagements and milestones', icon: FolderKanban },
-      { id: 'project_board', name: 'Task Board', desc: 'Kanban view of project sprints, phases and blockers', icon: LayoutGrid },
-      { id: 'project_milestones', name: 'Milestones & Signoffs', desc: 'Deliverables review and SLA sign-off records', icon: CheckSquare },
-    ],
-  },
-  {
-    id: 'finance',
-    name: 'Finance',
-    desc: 'Invoices, Quotations, Expenses, Payments & Statements',
-    icon: CreditCard,
-    subModules: [
-      { id: 'invoices', name: 'Invoice & Quotation', desc: 'Generate quotes, proformas, credit notes and tax invoices', icon: Receipt },
-      { id: 'expenses', name: 'Expenses Management', desc: 'Operational costs, vendor bills and staff reimbursements', icon: TrendingDown },
-      { id: 'payments', name: 'Payment Records', desc: 'Client wire settlements, bank reconciliations and receipts', icon: CreditCard },
-      { id: 'reports', name: 'Finance Reports', desc: 'P&L statements, GST tax reports and annual summaries', icon: BarChart3 },
-    ],
-  },
-  {
-    id: 'hrms',
-    name: 'HRMS',
-    desc: 'Human Resource Management, Attendance, Leaves & Payroll',
-    icon: UserCheck,
-    subModules: [
-      { id: 'hrms', name: 'HRMS Overview', desc: 'Department statistics, workforce breakdown and notices', icon: LayoutGrid },
-      { id: 'employees', name: 'Employees Directory', desc: 'Staff personnel records, designations and KYC profiles', icon: Users },
-      { id: 'attendance', name: 'Attendance Tracking', desc: 'Biometric punches, shift tracking, overtime & late marks', icon: Clock },
-      { id: 'leave', name: 'Leave Management', desc: 'Leave quota balance, staff applications and approvals', icon: Calendar },
-      { id: 'payroll', name: 'Payroll Processing', desc: 'Monthly salary sheets, allowances, PF/ESI and payslips', icon: CreditCard },
-      { id: 'performance', name: 'Performance Reviews', desc: 'Quarterly appraisals, CSAT ratings and goals', icon: TrendingUp },
-      { id: 'recruitment', name: 'Recruitment & Hiring', desc: 'Open vacancies, applicant tracking and interviews', icon: UserPlus },
-      { id: 'documents', name: 'HR Documents', desc: 'Offer letters, experience certs, NDAs and agreements', icon: FileText },
-      { id: 'policies', name: 'Company Policies', desc: 'Employee handbook, code of conduct and IT security guidelines', icon: ShieldCheck },
-    ],
-  },
-  {
-    id: 'team',
-    name: 'Team',
-    desc: 'Team organization, task delegation & staff communication',
-    icon: Users2,
-    subModules: [
-      { id: 'users_roles', name: 'User & Role Management', desc: 'RBAC permissions, login credentials, and user lifecycle', icon: Shield },
-      { id: 'team_create', name: 'Create & Manage Teams', desc: 'Configure engineering squads, leads and team assignments', icon: UserPlus },
-      { id: 'tasks', name: 'Assign Tasks', desc: 'Assign tickets and operational tasks to engineers', icon: CheckSquare },
-      { id: 'my_tasks', name: 'My Tasks', desc: 'Engineer personal task queue and daily progress updates', icon: CheckSquare },
-      { id: 'team_view', name: 'Team Org Chart', desc: 'Department hierarchy, reporting managers and team view', icon: Users2 },
-      { id: 'team_chat', name: 'Team Chat', desc: 'Internal messaging channels and project conversations', icon: Headphones },
-    ],
-  },
-  {
-    id: 'calendar',
-    name: 'Calendar',
-    desc: 'Company calendar, team meetings, holidays & events',
-    icon: Calendar,
-    subModules: [
-      { id: 'calendar', name: 'Corporate Calendar', desc: 'Maintenance schedules, team shifts and official holidays', icon: Calendar },
-    ],
-  },
-  {
-    id: 'tasks_module',
-    name: 'Tasks',
-    desc: 'Unified task management, Kanban board, calendar, timeline & settings',
-    icon: CheckSquare,
-    subModules: [
-      { id: 'tasks', name: 'Task Overview & All Tasks', desc: 'View, create, assign, and manage workspace tasks', icon: CheckSquare },
-      { id: 'my_tasks', name: 'My Tasks', desc: 'View and update tasks assigned to the logged-in employee', icon: CheckCircle2 },
-      { id: 'task_templates', name: 'Task Templates', desc: 'Create and apply reusable task templates', icon: FileText },
-      { id: 'task_reports', name: 'Task Reports', desc: 'Workload, completion rate, and time-tracking analytics', icon: BarChart3 },
-      { id: 'task_settings', name: 'Task Settings', desc: 'Configure statuses, labels, custom fields & workflows', icon: Sliders },
-    ],
-  },
-  {
-    id: 'crm_module',
-    name: 'CRM & Leads',
-    desc: 'Sales pipeline, leads, companies, contacts, AI scraper & automations',
-    icon: TrendingUp,
-    subModules: [
-      { id: 'crm_dashboard', name: 'CRM Dashboard', desc: 'Sales KPIs, pipeline funnel and conversion analytics', icon: LayoutGrid },
-      { id: 'crm_pipeline', name: 'Lead Pipeline', desc: 'Drag-and-drop deals across sales stages', icon: FolderKanban },
-      { id: 'crm_leads', name: 'Lead Database & Intake', desc: 'Create, edit, import, export and assign sales leads', icon: Users },
-      { id: 'crm_companies', name: 'Companies', desc: 'Enterprise account directory and bulk management', icon: Building2 },
-      { id: 'crm_contacts', name: 'Contacts', desc: 'Decision-maker contact directory and consent tracking', icon: UserCheck },
-      { id: 'crm_scraper', name: 'AI Lead Scraper & Engine', desc: 'Run compliant enrichment campaigns and sync leads', icon: Sparkles },
-      { id: 'crm_assistant', name: 'AI Sales Assistant', desc: 'Natural-language CRM intelligence workspace', icon: Sparkles },
-      { id: 'crm_meetings', name: 'CRM Meetings', desc: 'Schedule and track discovery calls and demos', icon: Calendar },
-      { id: 'crm_quotations', name: 'CRM Quotations', desc: 'Create and manage sales quotations & proposals', icon: Receipt },
-      { id: 'crm_automations', name: 'Sales Automations', desc: 'Trigger-condition-action automation rules and logs', icon: GitBranch },
-      { id: 'crm_team', name: 'Sales Team & Targets', desc: 'Leaderboard and monthly revenue targets', icon: Users2 },
-      { id: 'crm_settings', name: 'CRM Settings', desc: 'Scoring weights and integration status', icon: Sliders },
-    ],
-  },
-  {
-    id: 'omnichannel_module',
-    name: 'Omnichannel',
-    desc: 'Unified Inbox across WhatsApp, Instagram, Messenger, Email & Live Chat',
-    icon: Bell,
-    subModules: [
-      { id: 'omnichannel_inbox', name: 'Unified Inbox', desc: 'View, reply, tag, and convert omnichannel conversations', icon: Bell },
-      { id: 'omnichannel_channels', name: 'Channel Connections', desc: 'Manage WhatsApp, Meta, Gmail, Outlook & widget health', icon: Layers },
-      { id: 'omnichannel_templates', name: 'Message Templates', desc: 'Create and manage approved quick-reply templates', icon: FileText },
-    ],
-  },
-  {
-    id: 'itsm_module',
-    name: 'Service Desk (ITSM)',
-    desc: 'Ticketing portal, incidents, SLA policies, IT assets & knowledge base',
-    icon: Headphones,
-    subModules: [
-      { id: 'tickets', name: 'Ticketing Dashboard & Queue', desc: 'Manage all, unassigned, and incident tickets', icon: Headphones },
-      { id: 'itsm_sla', name: 'SLA Management', desc: 'Configure response and resolution time targets', icon: Clock },
-      { id: 'itsm_assets', name: 'IT Asset Management', desc: 'Track servers, firewalls, switches & infrastructure', icon: Layers },
-      { id: 'itsm_kb', name: 'Knowledge Base', desc: 'Manage troubleshooting SOPs and runbooks', icon: FileText },
-      { id: 'itsm_portal', name: 'Customer Portal', desc: 'Self-service support request submission', icon: Users },
-    ],
-  },
-  {
-    id: 'reports_module',
-    name: 'Reports',
-    desc: 'System audits, security compliance & exportable logs',
-    icon: BarChart3,
-    subModules: [
-      { id: 'reports_analytics', name: 'Audit & Compliance Reports', desc: 'Executive intelligence, security audit logs and CSV export', icon: BarChart3 },
-    ],
-  },
-  {
-    id: 'settings',
-    name: 'Settings',
-    desc: 'Corporate profile, bank accounts, notifications & security',
-    icon: Settings,
-    subModules: [
-      { id: 'settings_company', name: 'Company Profile', desc: 'Corporate identity, GSTIN, PAN, addresses and brand logo', icon: Building2 },
-      { id: 'settings_general', name: 'General Settings', desc: 'Timezone, default currency, date formats and language', icon: Sliders },
-      { id: 'settings_bank', name: 'Bank Settings', desc: 'Corporate bank accounts, IFSC, branch details and primary account', icon: Landmark },
-      { id: 'settings_notifications', name: 'Notification Settings', desc: 'Email alerts, SMS gateway, Slack webhook integrations', icon: Bell },
-      { id: 'settings_security', name: 'Security Settings', desc: '2FA authentication, IP whitelisting, session timeout and pass policy', icon: Shield },
-      { id: 'settings_workflow', name: 'Workflow Settings', desc: 'Approval escalation chains and automated operational rules', icon: GitBranch },
-    ],
-  },
-];
+// SINGLE SOURCE OF TRUTH: derived automatically from NAVIGATION_REGISTRY (zero duplicates)
+export const moduleHierarchy: ParentModuleGroup[] = getPermissionHierarchy();
 
-// Flat list of all available sub-modules for backward compatibility
+// Flat list of all unique sub-modules derived from the registry
 export const availableModules = moduleHierarchy.flatMap((grp) =>
   grp.subModules.map((sub) => ({
     id: sub.id,
     name: sub.name,
     desc: sub.desc,
     icon: sub.icon,
+    actions: sub.actions || (['view', 'create', 'edit', 'delete', 'export'] as PermissionAction[]),
     groupId: grp.id,
     groupName: grp.name,
   }))
@@ -276,8 +108,11 @@ export interface SystemRole {
   status: 'Active' | 'Inactive';
   user_count: number;
   icon_type: string;
+  created_at?: string;
   permissions: Record<string, RolePermissionMatrixItem>;
 }
+
+const PROTECTED_SYSTEM_ROLES = new Set(['super admin', 'super administrator', 'admin', 'administrator', 'employee']);
 
 export function buildRoleMatrix(allowed: string[], readOnly: string[] = []): Record<string, RolePermissionMatrixItem> {
   const m: Record<string, RolePermissionMatrixItem> = {};
@@ -285,12 +120,15 @@ export function buildRoleMatrix(allowed: string[], readOnly: string[] = []): Rec
     const isAll = allowed.includes('all');
     const isAllowed = isAll || allowed.includes(mod.id) || (mod.groupId && allowed.includes(mod.groupId));
     const isRO = readOnly.includes(mod.id);
+    const acts = mod.actions || [];
     m[mod.id] = {
-      view: isAllowed,
-      create: isAllowed && !isRO,
-      edit: isAllowed && !isRO,
-      delete: isAllowed && isAll,
-      export: isAllowed,
+      view: isAllowed && acts.includes('view'),
+      create: isAllowed && !isRO && acts.includes('create'),
+      edit: isAllowed && !isRO && acts.includes('edit'),
+      delete: isAllowed && isAll && acts.includes('delete'),
+      assign: isAllowed && !isRO && acts.includes('assign'),
+      approve: isAllowed && !isRO && acts.includes('approve'),
+      export: isAllowed && acts.includes('export'),
     };
   });
   return m;
@@ -441,6 +279,85 @@ export default function RolesAndPermissionsView({
   const [isSaving, setIsSaving] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
+  const [openMenuRoleId, setOpenMenuRoleId] = useState<number | null>(null);
+
+  const countActivePermissions = (r: SystemRole): number => {
+    const perms = r.permissions || {};
+    let total = 0;
+    Object.values(perms).forEach((p: any) => {
+      if (p && typeof p === 'object') {
+        ['view', 'create', 'edit', 'delete', 'assign', 'approve', 'export'].forEach((k) => {
+          if (p[k]) total += 1;
+        });
+      }
+    });
+    return total;
+  };
+
+  const handleToggleRoleStatus = async (role: SystemRole) => {
+    setOpenMenuRoleId(null);
+    const isProtected = role.name.toLowerCase() === 'super admin' || role.name.toLowerCase() === 'super administrator';
+    const nextStatus: 'Active' | 'Inactive' = role.status === 'Active' ? 'Inactive' : 'Active';
+    if (isProtected && nextStatus === 'Inactive') {
+      showGlobalToast('Protected Role', `System role "${role.name}" cannot be deactivated.`, 'error');
+      return;
+    }
+    if (nextStatus === 'Inactive') {
+      const ok = window.confirm(
+        `Deactivate role "${role.name}"?\n\nExisting users assigned to this role will lose role-based access immediately, and new users cannot be assigned to it. Role data will be preserved.`
+      );
+      if (!ok) return;
+    }
+    try {
+      const res = await fetch(`/api/auth/roles/${role.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Failed to update status (${res.status})`);
+      if (data.role) {
+        setRoles((prev) => prev.map((r) => (r.id === data.role.id ? data.role : r)));
+      }
+      showGlobalToast(
+        nextStatus === 'Active' ? 'Role Activated' : 'Role Deactivated',
+        `Role "${role.name}" is now ${nextStatus}. ${Number(data.updated_users_count || 0)} user(s) updated.`,
+        'success'
+      );
+    } catch (err: any) {
+      showGlobalToast('Status Error', err.message || 'Could not update role status.', 'error');
+    }
+  };
+
+  const handleDeleteRole = async (role: SystemRole) => {
+    setOpenMenuRoleId(null);
+    if (PROTECTED_SYSTEM_ROLES.has(role.name.toLowerCase())) {
+      showGlobalToast('Protected Role', `System-protected role "${role.name}" cannot be deleted.`, 'error');
+      return;
+    }
+    if ((role.user_count || 0) > 0) {
+      showGlobalToast(
+        'Cannot Delete Role',
+        `"${role.name}" is assigned to ${role.user_count} user(s). Reassign them to another active role first.`,
+        'error'
+      );
+      return;
+    }
+    if (!window.confirm(`Permanently delete role "${role.name}"? This action cannot be undone.`)) return;
+    try {
+      const res = await fetch(`/api/auth/roles/${role.id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Failed to delete role (${res.status})`);
+      setRoles((prev) => {
+        const next = prev.filter((r) => r.id !== role.id);
+        if (selectedRoleId === role.id && next.length > 0) setSelectedRoleId(next[0].id);
+        return next;
+      });
+      showGlobalToast('Role Deleted', `Role "${role.name}" has been deleted.`, 'success');
+    } catch (err: any) {
+      showGlobalToast('Delete Failed', err.message || 'Unable to delete role.', 'error');
+    }
+  };
 
   // Expand / Collapse state for hierarchical module groups
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
@@ -726,9 +643,12 @@ export default function RolesAndPermissionsView({
         setRoles((prev) => prev.map((r) => (r.id === data.role.id ? data.role : r)));
       }
 
+      const syncedCount = Number(data.updated_users_count || 0);
       showGlobalToast(
         'Permissions Saved',
-        `Access matrix for role "${selectedRole.name}" updated and saved to PostgreSQL.`,
+        syncedCount > 0
+          ? `Access matrix for "${selectedRole.name}" saved and automatically applied to ${syncedCount} assigned user(s).`
+          : `Access matrix for role "${selectedRole.name}" updated and saved to PostgreSQL.`,
         'success'
       );
     } catch (err: any) {
@@ -904,10 +824,15 @@ export default function RolesAndPermissionsView({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="text-xs font-semibold text-slate-500 whitespace-nowrap hidden sm:inline">
-                      {r.user_count} Users
-                    </span>
+                  <div className="flex items-center gap-2 shrink-0 relative">
+                    <div className="hidden sm:flex flex-col items-end leading-tight mr-1">
+                      <span className="text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                        {r.user_count} Users
+                      </span>
+                      <span className="text-[10px] font-medium text-slate-400 whitespace-nowrap">
+                        {countActivePermissions(r)} Perms
+                      </span>
+                    </div>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         r.status === 'Active'
@@ -917,15 +842,53 @@ export default function RolesAndPermissionsView({
                     >
                       {r.status}
                     </span>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        showGlobalToast?.(`Role ${r.name}`, `Status: ${r.status}`, 'info');
-                      }}
-                      className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition-colors"
-                    >
-                      <MoreHorizontal className="w-4 h-4" />
-                    </button>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuRoleId((prev) => (prev === r.id ? null : r.id));
+                        }}
+                        className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                        aria-label={`Actions for ${r.name}`}
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+                    )}
+
+                    {openMenuRoleId === r.id && !isReadOnly && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-0 top-8 z-50 w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1 text-xs font-semibold"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedRoleId(r.id);
+                            setActiveSubTab('permissions');
+                            setOpenMenuRoleId(null);
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-blue-600" /> Edit Role
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleRoleStatus(r)}
+                          className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-700 flex items-center gap-2"
+                        >
+                          <CheckCircle2 className={`w-3.5 h-3.5 ${r.status === 'Active' ? 'text-amber-600' : 'text-emerald-600'}`} />
+                          {r.status === 'Active' ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRole(r)}
+                          className="w-full text-left px-3 py-2 hover:bg-rose-50 text-rose-600 flex items-center gap-2 border-t border-slate-100"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete Role
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -1416,6 +1379,24 @@ export default function RolesAndPermissionsView({
                   <span className="text-slate-400 font-semibold block mb-1">Total Assigned Users</span>
                   <span className="text-xs font-bold text-slate-800">
                     {assignedUsers.length} team members
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-semibold block mb-1">Active Permissions</span>
+                  <span className="text-xs font-bold text-slate-800">
+                    {selectedRole ? countActivePermissions(selectedRole) : 0} enabled actions
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-semibold block mb-1">Created Date</span>
+                  <span className="text-xs font-bold text-slate-800">
+                    {selectedRole?.created_at
+                      ? new Date(selectedRole.created_at).toLocaleDateString('en-GB', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : 'System Default'}
                   </span>
                 </div>
                 <div>

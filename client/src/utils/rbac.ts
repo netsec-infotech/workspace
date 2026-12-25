@@ -71,6 +71,22 @@ export function getCurrentUser(): any {
 }
 
 /**
+ * Check if a user is Super Admin (mirrors backend isSuperAdmin)
+ */
+export function isSuperAdmin(userOverride?: any): boolean {
+  const user = userOverride !== undefined ? userOverride : getCurrentUser();
+  if (!user) return false;
+  const roleName = String(user.role || '').trim().toLowerCase();
+  const perms = user.permissions;
+  return (
+    roleName === 'super admin' ||
+    roleName === 'super administrator' ||
+    (Array.isArray(perms) && perms.some((p) => String(p).toLowerCase() === 'all')) ||
+    (perms && typeof perms === 'object' && !Array.isArray(perms) && Boolean(perms.all))
+  );
+}
+
+/**
  * Check permission for a specific module
  * moduleKey e.g. 'team', 'users_roles', 'projects', 'services', 'invoices', etc.
  */

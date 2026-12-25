@@ -161,6 +161,51 @@ router.get('/me', authenticate, async (req, res) => {
   res.json(req.user);
 });
 
+// GET /api/auth/profile — strictly read-only merged user + employee profile
+router.get('/profile', authenticate, async (req, res) => {
+  try {
+    const empRes = await db.query(
+      `SELECT employee_id, designation, department, phone, joining_date,
+              reporting_manager, status, location, avatar_img
+       FROM employees
+       WHERE (LOWER(email) = LOWER($1) OR ($2::text IS NOT NULL AND employee_id = $2::text))
+       LIMIT 1`,
+      [req.user.email || '', req.user.employee_id || null]
+    );
+    const emp = empRes.rows[0] || {};
+    res.json({
+      id: req.user.id,
+      name: req.user.name,
+      email: req.user.email,
+      role: req.user.role,
+      employee_id: emp.employee_id || req.user.employee_id || '—',
+      phone: emp.phone || req.user.phone || '—',
+      department: emp.department || req.user.department || '—',
+      designation: emp.designation || req.user.designation || req.user.role || '—',
+      reporting_manager: emp.reporting_manager || '—',
+      joining_date: emp.joining_date || null,
+      status: emp.status || req.user.status || 'Active',
+      location: emp.location || req.user.location || '—',
+      avatar_img: emp.avatar_img || req.user.avatar_img || '',
+      read_only: true,
+    });
+  } catch (err) {
+    logger.error('Error loading read-only profile', { error: err.message });
+    res.status(500).json({ error: 'Failed to load profile' });
+  }
+});
+
+// Explicitly block self-service profile modification for EVERY user (including Super Admin)
+const blockSelfProfileEdit = (req, res) => {
+  res.status(403).json({
+    error: 'Profile is strictly read-only. Profile updates must be performed through authorized administrative employee management.',
+  });
+};
+router.put('/profile', authenticate, blockSelfProfileEdit);
+router.patch('/profile', authenticate, blockSelfProfileEdit);
+router.put('/me', authenticate, blockSelfProfileEdit);
+router.patch('/me', authenticate, blockSelfProfileEdit);
+
 // POST /api/auth/change-password
 router.post('/change-password', authenticate, async (req, res) => {
   try {
@@ -400,9 +445,14 @@ router.put('/roles/:id', authenticate, requireAdmin, async (req, res) => {
     }
     const existingRole = existingRes.rows[0];
     const existingLower = String(existingRole.name || '').toLowerCase();
+    const isProtectedSuperAdmin = existingLower === 'super admin' || existingLower === 'super administrator';
 
-    if ((existingLower === 'super admin' || existingLower === 'super administrator') && !isSuperAdmin(req.user)) {
+    if (isProtectedSuperAdmin && !isSuperAdmin(req.user)) {
       return res.status(403).json({ error: 'Only a Super Admin can modify the Super Admin role' });
+    }
+
+    if (isProtectedSuperAdmin && status && String(status).toLowerCase() === 'inactive') {
+      return res.status(400).json({ error: `System-protected role "${existingRole.name}" cannot be deactivated` });
     }
 
     const cleanName = name !== undefined && name !== null ? String(name).trim() : null;
@@ -437,6 +487,126 @@ router.put('/roles/:id', authenticate, requireAdmin, async (req, res) => {
     );
 
     const updated = result.rows[0];
+    let updatedUsersCount = 0;
+    const prevStatus = String(existingRole.status || 'Active').toLowerCase();
+    const nextStatus = String(updated.status || 'Active').toLowerCase();
+
+    // When role is deactivated, revoke effective permissions from assigned users (preserve role config)
+    if (nextStatus === 'inactive' && !isProtectedSuperAdmin) {
+      const revokeRes = await db.query(
+        'UPDATE users SET permissions = $1::jsonb WHERE LOWER(role) = LOWER($2)',
+        [JSON.stringify({}), existingRole.name]
+      );
+      updatedUsersCount = revokeRes.rowCount || 0;
+      await db.query(
+        'UPDATE team_members SET permissions = $1::jsonb WHERE LOWER(role) = LOWER($2)',
+        [JSON.stringify({}), existingRole.name]
+      ).catch(() => {});
+    } else if (permissions !== undefined && permissions !== null) {
+      // Active role: automatically propagate updated role permissions to all assigned users
+      const syncUsersRes = await db.query(
+        'UPDATE users SET permissions = $1::jsonb WHERE LOWER(role) = LOWER($2)',
+        [JSON.stringify(permissions), existingRole.name]
+      );
+      updatedUsersCount = syncUsersRes.rowCount || 0;
+      await db.query(
+        'UPDATE team_members SET permissions = $1::jsonb WHERE LOWER(role) = LOWER($2)',
+        [JSON.stringify(permissions), existingRole.name]
+      ).catch(() => {});
+    } else if (prevStatus === 'inactive' && nextStatus === 'active') {
+      // Reactivated: restore configured permissions to all assigned users
+      const restoreRes = await db.query(
+        'UPDATE users SET permissions = $1::jsonb WHERE LOWER(role) = LOWER($2)',
+        [JSON.stringify(updated.permissions || {}), existingRole.name]
+      );
+      updatedUsersCount = restoreRes.rowCount || 0;
+      await db.query(
+        'UPDATE team_members SET permissions = $1::jsonb WHERE LOWER(role) = LOWER($2)',
+        [JSON.stringify(updated.permissions || {}), existingRole.name]
+      ).catch(() => {});
+    }
+
+    // If a custom role was renamed, keep assigned users' role name in sync
+    if (cleanName && cleanName.toLowerCase() !== existingLower) {
+      await db.query('UPDATE users SET role = $1 WHERE LOWER(role) = LOWER($2)', [cleanName, existingRole.name]);
+      await db.query('UPDATE team_members SET role = $1 WHERE LOWER(role) = LOWER($2)', [cleanName, existingRole.name]).catch(() => {});
+    }
+
+    const countRes = await db.query(
+      'SELECT COUNT(*)::int AS user_count FROM users WHERE LOWER(role) = LOWER($1)',
+      [updated.name]
+    );
+    updated.user_count = countRes.rows[0]?.user_count || 0;
+
+    const auditAction =
+      prevStatus !== nextStatus
+        ? nextStatus === 'inactive'
+          ? 'ROLE_DEACTIVATED'
+          : 'ROLE_ACTIVATED'
+        : 'ROLE_UPDATED';
+
+    await logAudit({
+      userId: req.user.id,
+      actorName: req.user.name,
+      actorEmail: req.user.email,
+      action: auditAction,
+      entityType: 'role',
+      entityId: id,
+      metadata: { name: updated.name, status: updated.status, updatedUsersCount },
+      ipAddress: req.ip,
+    });
+
+    res.json({
+      message: 'Role updated successfully',
+      role: updated,
+      updated_users_count: updatedUsersCount,
+    });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'A role with this name already exists' });
+    }
+    logger.error('Update role error', { error: err.message });
+    res.status(500).json({ error: 'Failed to update role' });
+  }
+});
+
+// PATCH /api/auth/roles/:id/status — activate or deactivate a role with audit logging
+router.patch('/roles/:id/status', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const desired = String(req.body?.status || '').trim();
+    if (desired !== 'Active' && desired !== 'Inactive') {
+      return res.status(400).json({ error: 'Status must be "Active" or "Inactive"' });
+    }
+
+    const existingRes = await db.query('SELECT * FROM roles WHERE id = $1', [id]);
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found' });
+    }
+    const role = existingRes.rows[0];
+    const roleLower = String(role.name || '').toLowerCase();
+    const isProtected = roleLower === 'super admin' || roleLower === 'super administrator';
+
+    if (isProtected && desired === 'Inactive') {
+      return res.status(400).json({ error: `System-protected role "${role.name}" cannot be deactivated` });
+    }
+
+    const updRes = await db.query(
+      'UPDATE roles SET status = $1 WHERE id = $2 RETURNING *',
+      [desired, id]
+    );
+    const updated = updRes.rows[0];
+
+    const effectivePerms = desired === 'Inactive' ? {} : (updated.permissions || {});
+    const syncUsers = await db.query(
+      'UPDATE users SET permissions = $1::jsonb WHERE LOWER(role) = LOWER($2)',
+      [JSON.stringify(effectivePerms), role.name]
+    );
+    await db.query(
+      'UPDATE team_members SET permissions = $1::jsonb WHERE LOWER(role) = LOWER($2)',
+      [JSON.stringify(effectivePerms), role.name]
+    ).catch(() => {});
+
     const countRes = await db.query(
       'SELECT COUNT(*)::int AS user_count FROM users WHERE LOWER(role) = LOWER($1)',
       [updated.name]
@@ -447,19 +617,21 @@ router.put('/roles/:id', authenticate, requireAdmin, async (req, res) => {
       userId: req.user.id,
       actorName: req.user.name,
       actorEmail: req.user.email,
-      action: 'ROLE_UPDATED',
+      action: desired === 'Inactive' ? 'ROLE_DEACTIVATED' : 'ROLE_ACTIVATED',
       entityType: 'role',
       entityId: id,
+      metadata: { name: updated.name, status: desired, updatedUsersCount: syncUsers.rowCount || 0 },
       ipAddress: req.ip,
     });
 
-    res.json({ message: 'Role updated successfully', role: updated });
+    res.json({
+      message: `Role "${updated.name}" is now ${desired}.`,
+      role: updated,
+      updated_users_count: syncUsers.rowCount || 0,
+    });
   } catch (err) {
-    if (err.code === '23505') {
-      return res.status(409).json({ error: 'A role with this name already exists' });
-    }
-    logger.error('Update role error', { error: err.message });
-    res.status(500).json({ error: 'Failed to update role' });
+    logger.error('Toggle role status error', { error: err.message });
+    res.status(500).json({ error: 'Failed to update role status' });
   }
 });
 
@@ -609,6 +781,12 @@ router.post('/users', authenticate, requireAdmin, async (req, res) => {
       return res.status(409).json({ error: `Email "${cleanEmail}" is already registered.` });
     }
 
+    // Block assigning an inactive role to a newly created user
+    const roleCheck = await db.query('SELECT status, permissions FROM roles WHERE LOWER(name) = LOWER($1) LIMIT 1', [role]);
+    if (roleCheck.rows.length > 0 && String(roleCheck.rows[0].status || 'Active').toLowerCase() === 'inactive') {
+      return res.status(400).json({ error: `Cannot assign inactive role "${role}". Activate the role or choose an active role.` });
+    }
+
     // Inherit permissions from assigned role when not explicitly provided
     let resolvedPermissions = permissions;
     const isEmptyPerms =
@@ -617,9 +795,8 @@ router.post('/users', authenticate, requireAdmin, async (req, res) => {
       (Array.isArray(resolvedPermissions) && resolvedPermissions.length === 0) ||
       (typeof resolvedPermissions === 'object' && !Array.isArray(resolvedPermissions) && Object.keys(resolvedPermissions).length === 0);
     if (isEmptyPerms) {
-      const roleRes = await db.query('SELECT permissions FROM roles WHERE LOWER(name) = LOWER($1)', [role]);
-      resolvedPermissions = roleRes.rows.length > 0 && roleRes.rows[0].permissions
-        ? roleRes.rows[0].permissions
+      resolvedPermissions = roleCheck.rows.length > 0 && roleCheck.rows[0].permissions
+        ? roleCheck.rows[0].permissions
         : [];
     }
 
@@ -735,17 +912,13 @@ router.put('/users/:id', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
     const target = existing.rows[0];
-    const isSelf = req.user.id === target.id;
-    const admin = isSuperAdmin(req.user) || String(req.user.role || '').toLowerCase() === 'admin';
+    const superAdmin = isSuperAdmin(req.user);
 
-    // Security policy: NO user (including Super Admin) may edit their own profile information
-    if (isSelf) {
-      return res.status(403).json({ error: 'Profile information is read-only. Self-profile editing is disabled.' });
+    // Security policy: only Super Admin can modify profile details
+    if (!superAdmin) {
+      return res.status(403).json({ error: 'Only a Super Admin can modify profile details.' });
     }
-
-    if (!admin) {
-      return res.status(403).json({ error: 'Forbidden: cannot modify another user' });
-    }
+    const admin = superAdmin;
 
     const {
       name,
@@ -793,11 +966,28 @@ router.put('/users/:id', authenticate, async (req, res) => {
     // Prevent non-admins from escalating privileges or status
     const safeRole = admin ? (role ?? null) : null;
     const safeStatus = admin ? (status ?? null) : null;
-    const safePermissions = admin && permissions ? JSON.stringify(permissions) : null;
+    let safePermissions = admin && permissions ? JSON.stringify(permissions) : null;
     const safeEmpId = admin ? (employee_id ?? null) : null;
 
     if (safeRole && String(safeRole).toLowerCase() === 'super admin' && !isSuperAdmin(req.user)) {
       return res.status(403).json({ error: 'Only a Super Admin can grant the Super Admin role' });
+    }
+
+    // Block assigning an inactive role & auto-replace permissions when role changes
+    if (safeRole && String(safeRole).toLowerCase() !== String(target.role || '').toLowerCase()) {
+      const nextRoleRes = await db.query(
+        'SELECT status, permissions FROM roles WHERE LOWER(name) = LOWER($1) LIMIT 1',
+        [safeRole]
+      );
+      if (nextRoleRes.rows.length > 0) {
+        if (String(nextRoleRes.rows[0].status || 'Active').toLowerCase() === 'inactive') {
+          return res.status(400).json({ error: `Cannot assign inactive role "${safeRole}". Activate the role first.` });
+        }
+        // Replace old role permissions with the new role's permissions unless explicitly overridden
+        if (!safePermissions) {
+          safePermissions = JSON.stringify(nextRoleRes.rows[0].permissions || {});
+        }
+      }
     }
 
     let passwordHash = null;

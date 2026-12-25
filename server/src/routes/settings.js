@@ -62,8 +62,103 @@ const DEFAULT_SETTINGS = {
   },
 };
 
-// GET /api/settings
-router.get('/', async (req, res) => {
+// GET /api/settings/preferences — authenticated user's personal preferences ONLY
+router.get('/preferences', authenticate, async (req, res) => {
+  try {
+    const userId = Number(req.user.id);
+    const tenantId = Number(req.user.tenant_id || 1);
+    const { rows } = await db.query(
+      `SELECT appearance_mode, notify_task_assigned, notify_task_deadline,
+              notify_task_review, notify_task_approval, notify_general,
+              language, timezone, date_format, default_dashboard,
+              default_task_view, sidebar_collapsed, updated_at
+       FROM user_preferences
+       WHERE user_id = $1`,
+      [userId]
+    );
+    if (rows.length > 0) {
+      return res.json(rows[0]);
+    }
+    const inserted = await db.query(
+      `INSERT INTO user_preferences (tenant_id, user_id)
+       VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET updated_at = user_preferences.updated_at
+       RETURNING appearance_mode, notify_task_assigned, notify_task_deadline,
+                 notify_task_review, notify_task_approval, notify_general,
+                 language, timezone, date_format, default_dashboard,
+                 default_task_view, sidebar_collapsed, updated_at`,
+      [tenantId, userId]
+    );
+    return res.json(inserted.rows[0]);
+  } catch (err) {
+    console.error('Error fetching user preferences:', err);
+    res.status(500).json({ error: 'Failed to fetch personal preferences' });
+  }
+});
+
+// PUT /api/settings/preferences — strictly updates ONLY the logged-in user's own preferences
+router.put('/preferences', authenticate, async (req, res) => {
+  try {
+    const userId = Number(req.user.id);
+    const tenantId = Number(req.user.tenant_id || 1);
+    const body = req.body || {};
+    const validModes = ['light', 'dark', 'system'];
+    const appearance = validModes.includes(String(body.appearance_mode || '').toLowerCase())
+      ? String(body.appearance_mode).toLowerCase()
+      : 'light';
+
+    const { rows } = await db.query(
+      `INSERT INTO user_preferences (
+         tenant_id, user_id, appearance_mode,
+         notify_task_assigned, notify_task_deadline, notify_task_review,
+         notify_task_approval, notify_general,
+         language, timezone, date_format,
+         default_dashboard, default_task_view, sidebar_collapsed, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,CURRENT_TIMESTAMP)
+       ON CONFLICT (user_id) DO UPDATE SET
+         appearance_mode = EXCLUDED.appearance_mode,
+         notify_task_assigned = EXCLUDED.notify_task_assigned,
+         notify_task_deadline = EXCLUDED.notify_task_deadline,
+         notify_task_review = EXCLUDED.notify_task_review,
+         notify_task_approval = EXCLUDED.notify_task_approval,
+         notify_general = EXCLUDED.notify_general,
+         language = EXCLUDED.language,
+         timezone = EXCLUDED.timezone,
+         date_format = EXCLUDED.date_format,
+         default_dashboard = EXCLUDED.default_dashboard,
+         default_task_view = EXCLUDED.default_task_view,
+         sidebar_collapsed = EXCLUDED.sidebar_collapsed,
+         updated_at = CURRENT_TIMESTAMP
+       RETURNING appearance_mode, notify_task_assigned, notify_task_deadline,
+                 notify_task_review, notify_task_approval, notify_general,
+                 language, timezone, date_format, default_dashboard,
+                 default_task_view, sidebar_collapsed, updated_at`,
+      [
+        tenantId,
+        userId,
+        appearance,
+        body.notify_task_assigned !== undefined ? Boolean(body.notify_task_assigned) : true,
+        body.notify_task_deadline !== undefined ? Boolean(body.notify_task_deadline) : true,
+        body.notify_task_review !== undefined ? Boolean(body.notify_task_review) : true,
+        body.notify_task_approval !== undefined ? Boolean(body.notify_task_approval) : true,
+        body.notify_general !== undefined ? Boolean(body.notify_general) : true,
+        String(body.language || 'English').slice(0, 40),
+        String(body.timezone || 'Asia/Kolkata').slice(0, 80),
+        String(body.date_format || 'DD/MM/YYYY').slice(0, 30),
+        String(body.default_dashboard || '/').slice(0, 60),
+        String(body.default_task_view || 'list').slice(0, 40),
+        Boolean(body.sidebar_collapsed),
+      ]
+    );
+    res.json({ success: true, preferences: rows[0] });
+  } catch (err) {
+    console.error('Error saving user preferences:', err);
+    res.status(500).json({ error: 'Failed to save personal preferences' });
+  }
+});
+
+// GET /api/settings — strictly restricted to Super Admin
+router.get('/', authenticate, requireSuperAdmin, async (req, res) => {
   try {
     const { rows } = await db.query("SELECT key, value FROM settings WHERE key IN ('all_settings', 'general', 'company_profile', 'invoice_config', 'tax_configuration')");
     

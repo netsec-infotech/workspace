@@ -1,0 +1,16 @@
+#!/usr/bin/env node
+/**
+ * WhatsApp QR gateway entrypoint:
+ *
+ *   node scripts/gateway
+ *
+ * Long-lived and stateful: it holds one Baileys socket per linked WhatsApp
+ * number, so unlike the queue worker it must NOT be scaled to more than one
+ * instance. Two gateways racing for the same session kick each other off
+ * repeatedly, which breaks the inbox and risks the number being banned.
+ *
+ * Run it under a supervisor (systemd, pm2, supervisord) with instances=1.
+ * `npm run gateway` is the same entrypoint with file watching for local
+ * development.
+ */
+require("./_run").runTsEntrypoint("src/gateway/index.ts", "gateway")

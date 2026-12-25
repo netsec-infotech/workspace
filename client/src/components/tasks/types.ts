@@ -30,10 +30,70 @@ export interface ChecklistItem {
   done: boolean;
 }
 
+export interface TaskChecklistItemRecord {
+  id: number;
+  checklist_id: number;
+  task_id: number;
+  title: string;
+  description?: string;
+  assignee_id?: number | null;
+  assignee_name?: string | null;
+  due_date?: string | null;
+  estimated_hours?: number;
+  is_completed: boolean;
+  completed_by_name?: string | null;
+  sort_order?: number;
+}
+
+export interface TaskChecklistRecord {
+  id: number;
+  task_id: number;
+  title: string;
+  description?: string;
+  sort_order?: number;
+  items: TaskChecklistItemRecord[];
+  total_items?: number;
+  completed_items?: number;
+  progress?: number;
+}
+
 export interface RecurrenceRule {
   frequency: 'daily' | 'weekly' | 'monthly' | 'quarterly';
   interval: number;
   enabled: boolean;
+}
+
+export interface TaskReviewHistoryEntry {
+  id: number;
+  task_id: number;
+  action: string;
+  previous_status: string;
+  new_status: string;
+  actor_id?: number | null;
+  actor_name: string;
+  actor_role?: string;
+  comment?: string;
+  entry_type?: string;
+  attachments?: any[];
+  round_number?: number;
+  created_at: string;
+}
+
+export interface TaskPermissions {
+  can_edit_config: boolean;
+  can_manage_structure: boolean;
+  can_start: boolean;
+  can_submit: boolean;
+  can_resume: boolean;
+  can_resubmit: boolean;
+  can_approve: boolean;
+  can_request_changes: boolean;
+  can_reject?: boolean;
+  can_reopen_rejected?: boolean;
+  is_locked_for_employee: boolean;
+  is_reviewer: boolean;
+  is_assignee: boolean;
+  is_admin: boolean;
 }
 
 export interface TaskRecord {
@@ -75,12 +135,30 @@ export interface TaskRecord {
   updated_at: string;
   subtask_count?: number;
   subtask_completed_count?: number;
+  checklist_total?: number;
+  checklist_done?: number;
   comment_count?: number;
+  submitted_at?: string | null;
+  submitted_by_name?: string | null;
+  approved_at?: string | null;
+  approved_by_name?: string | null;
+  latest_review_comment?: string | null;
+  submission_summary?: string | null;
+  submission_attachments?: any[];
+  rejected_at?: string | null;
+  rejected_by_name?: string | null;
+  rejection_reason?: string | null;
+  review_round?: number;
+  version?: number;
+  created_by_name?: string | null;
   // Expanded detail fields
   comments?: Array<{ id: number; author_name: string; comment: string; created_at: string }>;
   subtasks?: TaskRecord[];
+  checklists?: TaskChecklistRecord[];
   activity?: Array<{ id: number; actor_name: string; action: string; details: string; created_at: string }>;
+  review_history?: TaskReviewHistoryEntry[];
   time_logs?: Array<{ id: number; user_name: string; hours: number; note: string; logged_at: string }>;
+  permissions?: TaskPermissions;
 }
 
 export interface TaskTemplate {
@@ -139,6 +217,7 @@ export type ViewMode =
   | 'overview'
   | 'list'
   | 'board'
+  | 'review'
   | 'calendar'
   | 'timeline'
   | 'workload'

@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Plus, Calendar, Clock, Repeat, Layers } from 'lucide-react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { X, Plus, Calendar, Clock, Repeat, Layers, Search, ChevronDown, Check } from 'lucide-react';
 import { apiJson } from '@/lib/api';
 import { showGlobalToast } from '@/components/Header';
 import {
@@ -11,6 +11,15 @@ import {
   TaskStatusConfig,
 } from './types';
 
+interface MemberOption {
+  id: number;
+  name: string;
+  designation?: string;
+  department?: string;
+  avatar_img?: string;
+  role?: string;
+}
+
 interface TaskModalProps {
   open: boolean;
   onClose: () => void;
@@ -19,9 +28,19 @@ interface TaskModalProps {
   labels: TaskLabelConfig[];
   customFields: TaskCustomField[];
   projects: Array<{ id: number; title: string }>;
-  members: Array<{ id: number; name: string }>;
+  members: MemberOption[];
   defaultBacklog?: boolean;
   defaultStatus?: string;
+}
+
+function getInitials(name?: string) {
+  return String(name || 'U')
+    .trim()
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 }
 
 export default function TaskModal({
@@ -41,7 +60,43 @@ export default function TaskModal({
   const [projectId, setProjectId] = useState<string>('');
   const [status, setStatus] = useState(defaultStatus || 'OPEN');
   const [priority, setPriority] = useState('NORMAL');
-  const [assigneeId, setAssigneeId] = useState<string>('');
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<number[]>([]);
+  const [assigneeSearch, setAssigneeSearch] = useState('');
+  const [assigneeOpen, setAssigneeOpen] = useState(false);
+  const assigneeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (assigneeRef.current && !assigneeRef.current.contains(e.target as Node)) {
+        setAssigneeOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
+
+  const filteredMembers = useMemo(() => {
+    const q = assigneeSearch.trim().toLowerCase();
+    if (!q) return members;
+    const prefix = members.filter((m) => m.name.toLowerCase().startsWith(q));
+    const others = members.filter(
+      (m) =>
+        !m.name.toLowerCase().startsWith(q) &&
+        `${m.name} ${m.designation || ''} ${m.department || ''} ${m.role || ''}`.toLowerCase().includes(q)
+    );
+    return [...prefix, ...others];
+  }, [members, assigneeSearch]);
+
+  const selectedAssignees = useMemo(
+    () => members.filter((m) => selectedAssigneeIds.includes(m.id)),
+    [members, selectedAssigneeIds]
+  );
+
+  const toggleAssignee = (id: number) => {
+    setSelectedAssigneeIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
   const [department, setDepartment] = useState('Engineering');
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState('');
@@ -67,7 +122,7 @@ export default function TaskModal({
     setSubmitting(true);
     try {
       const proj = projects.find((p) => String(p.id) === projectId);
-      const member = members.find((m) => String(m.id) === assigneeId);
+      const primary = selectedAssignees[0] || null;
 
       await apiJson('/api/tasks', {
         method: 'POST',
@@ -78,9 +133,9 @@ export default function TaskModal({
           project_name: proj ? proj.title : 'Internal',
           status,
           priority,
-          assignee_id: member ? member.id : null,
-          assignee_name: member ? member.name : null,
-          assignees: member ? [{ id: member.id, name: member.name }] : [],
+          assignee_id: primary ? primary.id : null,
+          assignee_name: primary ? primary.name : null,
+          assignees: selectedAssignees.map((m) => ({ id: m.id, name: m.name })),
           department,
           start_date: startDate || null,
           due_date: dueDate || null,
@@ -95,6 +150,8 @@ export default function TaskModal({
       showGlobalToast('Task Created', `"${title.trim()}" added to NetSec Workspace`, 'success');
       setTitle('');
       setDescription('');
+      setSelectedAssigneeIds([]);
+      setAssigneeSearch('');
       setSelectedLabels([]);
       setDueDate('');
       setCustomValues({});
@@ -169,18 +226,90 @@ export default function TaskModal({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Assignee</label>
-              <select
-                value={assigneeId}
-                onChange={(e) => setAssigneeId(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-[#7157DB]"
+            <div className="relative" ref={assigneeRef}>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Assignee (Searchable)</label>
+              <div
+                onClick={() => setAssigneeOpen(true)}
+                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border bg-slate-50 flex flex-wrap items-center gap-1.5 cursor-text transition-colors ${assigneeOpen ? 'border-[#7157DB] bg-white ring-2 ring-[#7157DB]/15' : 'border-slate-200'}`}
               >
-                <option value="">Unassigned</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
+                {selectedAssignees.map((m) => (
+                  <span key={m.id} className="inline-flex items-center gap-1 pl-1 pr-1.5 py-0.5 rounded-full bg-[#2E1A47] text-white text-[10px] font-semibold">
+                    <span className="w-4 h-4 rounded-full bg-[#7157DB] text-[8px] font-bold flex items-center justify-center">
+                      {getInitials(m.name)}
+                    </span>
+                    <span className="truncate max-w-[110px]">{m.name}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleAssignee(m.id);
+                      }}
+                      className="hover:text-rose-300"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </span>
                 ))}
-              </select>
+                <div className="flex items-center gap-1 flex-1 min-w-[90px]">
+                  <Search className="w-3 h-3 text-slate-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={assigneeSearch}
+                    onFocus={() => setAssigneeOpen(true)}
+                    onChange={(e) => {
+                      setAssigneeSearch(e.target.value);
+                      setAssigneeOpen(true);
+                    }}
+                    placeholder={selectedAssignees.length === 0 ? 'Search name (e.g. J, Ja)...' : 'Add...'}
+                    className="w-full bg-transparent text-xs focus:outline-none text-slate-800"
+                  />
+                </div>
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${assigneeOpen ? 'rotate-180' : ''}`} />
+              </div>
+
+              {assigneeOpen && (
+                <div className="absolute left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-xl z-50 max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+                  {filteredMembers.length === 0 ? (
+                    <div className="py-5 text-center text-[11px] text-slate-400">
+                      No employees match &quot;{assigneeSearch}&quot;.
+                    </div>
+                  ) : (
+                    filteredMembers.map((m) => {
+                      const isSelected = selectedAssigneeIds.includes(m.id);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => toggleAssignee(m.id)}
+                          className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors ${isSelected ? 'bg-purple-50 border border-[#7157DB]/30' : 'hover:bg-slate-50 border border-transparent'}`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {m.avatar_img ? (
+                              <img src={m.avatar_img} alt={m.name} className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200" />
+                            ) : (
+                              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#2E1A47] to-[#7157DB] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                {getInitials(m.name)}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-[#101526] truncate">{m.name}</div>
+                              <div className="text-[10px] text-slate-500 truncate">
+                                {m.designation || m.role || 'Employee'}
+                                {m.department ? ` · ${m.department}` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          {isSelected && (
+                            <span className="w-5 h-5 rounded-full bg-[#7157DB] text-white flex items-center justify-center shrink-0">
+                              <Check className="w-3 h-3" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
             </div>
 
             <div>

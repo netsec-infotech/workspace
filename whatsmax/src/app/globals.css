@@ -1,0 +1,669 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --color-brand: var(--brand-link);
+  --color-brand-alt: var(--brand-alt);
+  --color-ink: var(--brand-ink);
+  --color-ink-foreground: var(--brand-ink-foreground);
+  --color-ink-muted: var(--brand-ink-muted);
+  --color-ink-accent: var(--brand-ink-accent);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-rail-accent: var(--sidebar-rail-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-viz-1: var(--viz-1);
+  --color-viz-2: var(--viz-2);
+  --color-viz-ramp-1: var(--viz-ramp-1);
+  --color-viz-ramp-2: var(--viz-ramp-2);
+  --color-viz-ramp-3: var(--viz-ramp-3);
+  --color-viz-ramp-4: var(--viz-ramp-4);
+  --color-viz-grid: var(--viz-grid);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Elevation. The platform default shadows are tuned for a white ground and
+   * read as a hard drop on the off-white page. These are the same ramp at a
+   * lower opacity, so a card lifts off the page without drawing an edge. */
+  --shadow-soft: 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+  --shadow-soft-md: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+  --shadow-soft-lg: 0 10px 15px -3px rgb(0 0 0 / 0.06), 0 4px 6px -4px rgb(0 0 0 / 0.06);
+  --shadow-soft-xl: 0 20px 25px -5px rgb(0 0 0 / 0.06), 0 8px 10px -6px rgb(0 0 0 / 0.06);
+}
+
+/* ---------------------------------------------------------------------------
+ * Brand palette
+ *
+ * Source colours (see /.branding, which is the record of record):
+ *   #6DECB9  mint (primary)   #11999E  teal (secondary)
+ *   #3C3C3C  dark             #F4F4F4  light
+ *
+ * How the four fit together:
+ *   mint   the action colour and the start of the brand gradient
+ *   teal   the secondary fill, the focus ring, and the end of the gradient
+ *   dark   body text on light. It is NOT a surface: as a page or a panel the
+ *          mid grey reads flat beside the mint and teal, so every dark surface
+ *          is the teal ink scale below instead
+ *   light  the light page, and text on the dark panels
+ *
+ * The brand gradient is the two brand colours verbatim, mint to teal at 135°.
+ * Every solid primary fill in the project paints it: `bg-primary` is extended
+ * below so buttons, badges, progress bars, switches and the logo tile all pick
+ * it up from one place. Translucent tints (`bg-primary/10`) stay flat.
+ *
+ * The mint is too light for text on a light page (1.5:1) and the teal is 3.1:1,
+ * so text roles take a darker step of the teal hue. Light-theme neutrals are
+ * pure greys, because both supplied neutrals are. Dark surfaces are the teal
+ * ink scale: the source teal's hue (187°) at low saturation, stepped
+ * 9.5 / 10.5 / 13.5 / 17.5% lightness for frame / muted / page / card, so the
+ * dark theme, the nav panel and the marketing ink panels are one family. Destructive red is the one colour from
+ * outside the palette: the palette has no signal colour, and an error has to
+ * read as one. Every pairing here is verified against WCAG AA.
+ * ------------------------------------------------------------------------- */
+:root {
+  /* The source light. */
+  --background: #f4f4f4;
+  /* The source dark. 10.0:1 on the page, 11.0:1 on a card. */
+  --foreground: #3c3c3c;
+  --card: #ffffff;
+  --card-foreground: #3c3c3c;
+  --popover: #ffffff;
+  --popover-foreground: #3c3c3c;
+
+  --primary: #6decb9;
+  /* Derived: the dark at 12% lightness. The source dark is 7.5:1 on the mint
+   * but only 3.2:1 on the teal end of the gradient; this is 11.4:1 and 4.8:1,
+   * so one text colour holds across the whole gradient. White fails on the
+   * mint (1.5:1). */
+  --primary-foreground: #1e1e1e;
+
+  /* Derived: teal at 88% lightness, the quiet fill behind secondary badges
+   * and buttons. The source teal as a fill only reaches 4.8:1 with dark text
+   * and 3.5:1 with white, and at badge size neither reads; the tint takes
+   * teal at 22% as text, 5.8:1. The source teal stays the ring, the gradient
+   * end and `--brand-alt`. */
+  --secondary: #d4eff0;
+  --secondary-foreground: #0b6365;
+  --muted: #ececec;
+  /* Derived: neutral at 37% lightness. 5.8:1 on the page, 5.4:1 on muted. */
+  --muted-foreground: #5f5f5f;
+
+  /* Derived: mint at 94% lightness — hover rows, chips, soft badges. */
+  --accent: #e4fbf2;
+  /* Derived: teal at 22% lightness. 6.5:1 on the accent. */
+  --accent-foreground: #0b6365;
+
+  /* Outside the palette on purpose: see the header. 5.2:1 on the page, and
+   * white on it as a button fill is 5.7:1. */
+  --destructive: #c81e1e;
+  --border: #e2e2e2;
+  --input: #cfcfcf;
+  /* The source teal: 3.1:1 on the page and 3.5:1 on a card, which clears the
+   * 3:1 a non-text focus indicator needs. The mint is 1.5:1 and cannot. */
+  --ring: #11999e;
+
+  --chart-1: #6decb9;
+  --chart-2: #11999e;
+  --chart-3: #3c3c3c;
+  --chart-4: #0c6c6f;
+  --chart-5: #b7f6dc;
+
+  /* ---------------------------------------------------------------------
+   * Data-visualisation slots
+   *
+   * The five `--chart-*` slots above are the shadcn defaults mapped onto the
+   * brand; they are surface accents, not a series palette — the mint is
+   * 1.5:1 on a white card and cannot carry a mark. These `--viz-*` slots are
+   * the series palette proper, stepped until every mark clears 3:1 on the
+   * card surface (#ffffff light, #1F373A dark).
+   *
+   * The two series are separated on lightness, not hue — teal against the
+   * neutral — so the pair survives every form of colour-blindness by
+   * construction. Series 1 is the teal family and series 2 the neutral in
+   * both themes, so a series keeps its identity when the theme flips.
+   *
+   * Ramp index is intensity, not lightness: `ramp-1` is the faintest step in
+   * both themes, so a funnel painted 1→4 deepens in the same direction on a
+   * light and a dark ground. The ramp walks the brand gradient, mint to teal.
+   * ------------------------------------------------------------------- */
+  --viz-1: #11999e;
+  --viz-2: #3c3c3c;
+  --viz-ramp-1: #1ac781;
+  --viz-ramp-2: #16ac70;
+  --viz-ramp-3: #0f878a;
+  --viz-ramp-4: #095153;
+  /* Gridlines are one step off the card, never the border token: a grid that
+   * reads as strongly as a card edge competes with the data. */
+  --viz-grid: #efefef;
+
+  --radius: 0.625rem;
+
+  --sidebar: #ececec;
+  --sidebar-foreground: #3c3c3c;
+  --sidebar-primary: #6decb9;
+  --sidebar-primary-foreground: #1e1e1e;
+  --sidebar-accent: #e4fbf2;
+  --sidebar-accent-foreground: #0b6365;
+  --sidebar-border: #e2e2e2;
+  --sidebar-ring: #11999e;
+  /* Two slots shadcn does not define, used by the nav group headers and the
+   * active-row marker. Declared here so the utilities resolve on any sidebar;
+   * `.ink-sidebar` overrides both for the dark panel. */
+  --sidebar-muted: #5f5f5f;
+  --sidebar-rail-accent: #11999e;
+
+  /* Brand extras with no shadcn slot. `--brand-ink` is the dark panel used by
+   * the nav, the marketing footer, the closing CTA and the auth aside: teal
+   * ink at 11% lightness on a light page. Its foreground scale is separate
+   * from the page scale because the panel stays dark in both themes. */
+  --brand-ink: #10272a;
+  /* The source light, 14.2:1 on the panel. */
+  --brand-ink-foreground: #f4f4f4;
+  /* Teal-grey, 8.3:1 on the panel. */
+  --brand-ink-muted: #a9c2c0;
+  /* The source mint: 10.7:1 on the panel, so the panel's links need no step. */
+  --brand-ink-accent: #6decb9;
+  /* The source teal, as a small flat fill — a badge, a dot, an underline. */
+  --brand-alt: #11999e;
+  /* The second wash in the marketing glow, beside the mint. */
+  --brand-sky: #11999e;
+  /* Brand colour safe to use as *text* on the page background: the mint is
+   * 1.5:1 there and the source teal 3.1:1. Derived teal at 24%, 5.6:1. */
+  --brand-link: #0c6c6f;
+
+  /* The brand gradient: both brand colours verbatim. `-soft` is the same
+   * sweep as a surface wash; `-text` is the sweep re-stepped to hold 3:1 as
+   * large text on the current ground (mint at 34% to the source teal on
+   * light), because the source mint disappears on a light page. */
+  --brand-gradient: linear-gradient(135deg, #6decb9 0%, #11999e 100%);
+  --brand-gradient-soft: linear-gradient(
+    135deg,
+    color-mix(in oklab, #6decb9 22%, transparent) 0%,
+    color-mix(in oklab, #11999e 14%, transparent) 100%
+  );
+  --brand-gradient-text: linear-gradient(120deg, #149964 0%, #11999e 100%);
+
+  /* Logo. A rounded tile painted with the brand gradient (the SVG defines its
+   * own gradient from the two stops below) with the glyph stroked in white,
+   * which carries across the whole gradient including the darker teal end. The
+   * tile is the glyph's ground, so none of these change with the theme or on
+   * the ink panel. */
+  --logo-tile-from: #6decb9;
+  --logo-tile-to: #11999e;
+  --logo-stroke: #ffffff;
+}
+
+.dark {
+  /* The teal ink scale. The page is ink at 13.5% lightness; cards lift one
+   * step above it and the frame (nav panel, footer) drops one step below, so
+   * the frame still sits behind the content in dark mode. */
+  --background: #162c2f;
+  --foreground: #f4f4f4;
+  --card: #1f373a;
+  --card-foreground: #f4f4f4;
+  --popover: #1f373a;
+  --popover-foreground: #f4f4f4;
+
+  --primary: #6decb9;
+  --primary-foreground: #1e1e1e;
+
+  /* Teal at 25% lightness: one clear step above the card. The light tint as
+   * text on it is 6.5:1. */
+  --secondary: #245a5d;
+  --secondary-foreground: #d4eff0;
+  --muted: #112325;
+  /* Teal-grey. 8.1:1 on the page, 7.0:1 on a card, 9.0:1 on muted. */
+  --muted-foreground: #b3c4c6;
+
+  /* Derived: between mint and teal, 40% saturation, 22% lightness. */
+  --accent: #224f43;
+  --accent-foreground: #f4f4f4;
+
+  /* The functional red lifted for the dark ground: 7.3:1 on the page, 6.3:1
+   * on a card. */
+  --destructive: #ff9c8f;
+  --border: #344d51;
+  --input: #4b686c;
+  --ring: #6decb9;
+
+  --chart-1: #6decb9;
+  --chart-2: #15bdc1;
+  --chart-3: #f4f4f4;
+  --chart-4: #b7f6dc;
+  --chart-5: #8a8a8a;
+
+  /* Series palette, re-stepped for the dark card (#1F373A) rather than
+   * flipped: the source teal is 3.7:1 there, so series 1 lifts to 42% (5.5:1)
+   * and series 2 becomes the source light. The ramp reverses so `ramp-1`
+   * stays the faintest step here too. */
+  --viz-1: #15bdc1;
+  --viz-2: #f4f4f4;
+  --viz-ramp-1: #13abaf;
+  --viz-ramp-2: #17ced4;
+  --viz-ramp-3: #6decb9;
+  --viz-ramp-4: #b7f6dc;
+  --viz-grid: #284043;
+
+  --sidebar: #0d2123;
+  --sidebar-foreground: #f4f4f4;
+  --sidebar-primary: #6decb9;
+  --sidebar-primary-foreground: #1e1e1e;
+  --sidebar-accent: #224f43;
+  --sidebar-accent-foreground: #f4f4f4;
+  --sidebar-border: #344d51;
+  --sidebar-ring: #6decb9;
+  --sidebar-muted: #b3c4c6;
+  --sidebar-rail-accent: #6decb9;
+
+  /* Ink at 9.5% lightness, one step under the page. */
+  --brand-ink: #0d2123;
+  --brand-ink-foreground: #f4f4f4;
+  --brand-ink-muted: #a9c2c0;
+  --brand-ink-accent: #6decb9;
+  --brand-alt: #11999e;
+  --brand-sky: #11999e;
+  /* The source mint: 10.0:1 on the dark page, 8.6:1 on a card. */
+  --brand-link: #6decb9;
+
+  /* The source mint to the teal at 46%: the lifted end stop keeps the sweep
+   * bright against the ink rather than fading into it. */
+  --brand-gradient-text: linear-gradient(120deg, #6decb9 0%, #17ced4 100%);
+}
+
+/* A dark panel on a light page needs the dark-ground text sweep too. */
+.bg-ink,
+.ink-sidebar,
+[data-slot="sidebar"][data-mobile="true"] {
+  --brand-gradient-text: linear-gradient(120deg, #6decb9 0%, #17ced4 100%);
+}
+
+/* ---------------------------------------------------------------------------
+ * Ink sidebar
+ *
+ * The nav is a dark panel in both themes rather than a tinted page surface, so
+ * the app reads as content-on-a-frame instead of two light columns.
+ *
+ * The panel follows `--brand-ink`, the teal ink frame shared with the
+ * marketing footer, the closing CTA and the auth aside: #10272A on the light
+ * page (14.2:1 against it) and #0D2123 in dark mode, one step under the dark
+ * page. Ink rather than the source dark because #3C3C3C is a mid grey: as a
+ * full-height column it reads flat and unrelated to the mint and teal sitting
+ * on it. The muted label, hover wash and hairlines carry the same hue.
+ *
+ * Every value is remapped onto the shadcn `--sidebar-*` slots so the
+ * primitives in components/ui/sidebar.tsx pick it up without a hard-coded
+ * colour in the components. The class goes on the SidebarProvider, which the
+ * desktop panel and the collapsed icon rail inherit from; the mobile sheet is
+ * portalled to <body>, outside the provider, so it is matched by its own
+ * attributes as well.
+ *
+ * Measured against #10272A / #0D2123:
+ *   foreground #F4F4F4  14.2:1 / 15.2:1   group label #A9C2C0  8.3:1 / 8.9:1
+ *   active fill, mint end #6DECB9  10.7:1 / 11.4:1 (non-text, needs 3:1)
+ *   active fill, teal end #11999E  4.5:1 / 4.8:1
+ *   dark text on the active fill  11.4:1 to 4.8:1 across the gradient
+ * ------------------------------------------------------------------------- */
+.ink-sidebar,
+[data-slot="sidebar"][data-mobile="true"] {
+  --sidebar: var(--brand-ink);
+  --sidebar-foreground: #f4f4f4;
+  --sidebar-primary: #6decb9;
+  --sidebar-primary-foreground: #1e1e1e;
+  /* The row hover is a mint wash over the panel rather than the page's mint
+   * accent: that is a light surface and would invert the panel on every
+   * pointer move. */
+  --sidebar-accent: rgb(109 236 185 / 0.1);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(169 194 192 / 0.14);
+  --sidebar-ring: #6decb9;
+
+  /* Not shadcn slots — used by the nav itself. */
+  --sidebar-muted: #a9c2c0;
+  --sidebar-rail-accent: #6decb9;
+}
+
+/* Depth. A flat fill down a full-height column looks like a painted wall, so
+ * the panel carries the brand glow at very low strength: mint from the corner
+ * behind the logo, teal from the foot. Both are washes over `--sidebar`, which
+ * stays the measured ground — the lightest point of the wash lifts the panel
+ * by under 2% lightness, so the ratios above hold everywhere on it. */
+.ink-sidebar [data-slot="sidebar-inner"],
+[data-slot="sidebar"][data-mobile="true"] {
+  background-image:
+    radial-gradient(120% 40% at 0% 0%, rgb(109 236 185 / 0.1) 0%, transparent 70%),
+    radial-gradient(120% 45% at 100% 100%, rgb(17 153 158 / 0.14) 0%, transparent 70%);
+}
+
+/* ---------------------------------------------------------------------------
+ * Brand gradient utilities
+ *
+ * `bg-primary` is extended rather than replaced at each call site: Tailwind
+ * still emits the flat `background-color` (the fallback, and what `::selection`
+ * uses, since it ignores images) and this adds the gradient on top. Opacity
+ * variants such as `bg-primary/10` are separate utilities and stay flat tints.
+ *
+ * A gradient hides `hover:bg-primary/90`, so interactive primary fills dim
+ * with `hover:brightness-95` instead (see Button and Badge).
+ * ------------------------------------------------------------------------- */
+@utility bg-primary {
+  background-image: var(--brand-gradient);
+}
+
+@utility bg-sidebar-primary {
+  background-image: var(--brand-gradient);
+}
+
+@utility bg-brand-gradient {
+  background-image: var(--brand-gradient);
+}
+
+@utility bg-brand-gradient-soft {
+  background-image: var(--brand-gradient-soft);
+}
+
+/* Large display text only: the sweep holds 3:1, not 4.5:1. */
+@utility text-brand-gradient {
+  background-image: var(--brand-gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* A gradient hairline around a card: the fill is the card colour clipped to
+ * the padding box, the gradient shows through the transparent border. */
+@utility border-brand-gradient {
+  border-color: transparent;
+  background-image:
+    linear-gradient(var(--card), var(--card)), var(--brand-gradient);
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+}
+
+/* The nav list is long enough to scroll in every area, and a hard cut at the
+ * top and bottom edge reads as a clipped row. Fading the last few pixels makes
+ * the overflow legible without a scrollbar being visible. */
+.nav-fade {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 14px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 14px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Pointer cursor
+ *
+ * Tailwind v4's preflight leaves buttons on the default arrow, so every
+ * interactive control has to opt in one by one — and most never did. This sets
+ * the pointer once for anything clickable. It lives in the base layer, so a
+ * `cursor-*` utility on an individual element still wins.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  a[href],
+  button,
+  summary,
+  select,
+  label[for],
+  label:has(input:is([type="checkbox"], [type="radio"], [type="file"]), [role="checkbox"], [role="radio"], [role="switch"]),
+  input:is([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="reset"], [type="file"], [type="color"], [type="range"]),
+  ::file-selector-button,
+  [role="button"],
+  [role="link"],
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="combobox"]:not(input) {
+    cursor: pointer;
+  }
+
+  :is(button, select, input):disabled,
+  [aria-disabled="true"],
+  [data-disabled]:not([data-disabled="false"]) {
+    cursor: not-allowed;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Scrollbars
+ *
+ * The platform default is a wide, opaque bar that reads as chrome rather than
+ * as part of the surface — most visible in the sidebar, where it sits directly
+ * against the nav. These rules give every scroll container the same slim,
+ * translucent thumb on a transparent track, tinted from the current text colour
+ * so it follows both themes without a second set of values.
+ *
+ * The WebKit block and the standard `scrollbar-*` block do the same job for
+ * different engines; both are needed. On WebKit the thumb is inset with a
+ * transparent border and `background-clip: content-box`, which is the only way
+ * to get padding around a scrollbar thumb.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    background-clip: content-box;
+    background-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklab, var(--foreground) 38%, transparent);
+  }
+}
+
+/* The sidebar goes one step further: the thumb is invisible until the pointer
+ * is over the panel, so a long nav no longer carries a permanent vertical rule
+ * down its edge. Keyboard users get it back via :focus-within. */
+[data-slot="sidebar-content"] {
+  overscroll-behavior: contain;
+}
+
+/* Guarded on a real pointer: a touch device has no hover to reveal the thumb
+ * with, and its overlay scrollbars are already transient. */
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="sidebar-content"] {
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color 150ms ease;
+  }
+
+  [data-slot="sidebar-content"]::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    transition: background-color 150ms ease;
+  }
+
+  [data-slot="sidebar-inner"]:hover [data-slot="sidebar-content"],
+  [data-slot="sidebar-content"]:focus-within {
+    scrollbar-color: color-mix(in oklab, var(--sidebar-foreground) 24%, transparent) transparent;
+  }
+
+  [data-slot="sidebar-inner"]:hover [data-slot="sidebar-content"]::-webkit-scrollbar-thumb,
+  [data-slot="sidebar-content"]:focus-within::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklab, var(--sidebar-foreground) 24%, transparent);
+  }
+
+  [data-slot="sidebar-content"]::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklab, var(--sidebar-foreground) 45%, transparent);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Area surfaces
+ *
+ * Colour is now one palette for the whole project, defined above. These
+ * classes carry only what genuinely differs between areas: shape and type.
+ *
+ *   .marketing-surface  wider radius, Playfair Display headlines and DM Sans
+ *                       body copy for the public site
+ *   .admin-surface      app radius and Geist body copy kept for density,
+ *                       display face on headings only
+ *   .auth-surface       marketing type, app radius, taller fields: a sign-in
+ *                       form is the whole page, so its controls are sized as
+ *                       targets
+ *
+ * The signed-in client app takes the defaults and needs no class.
+ * ------------------------------------------------------------------------- */
+.marketing-surface {
+  --radius: 0.875rem;
+}
+
+/* Visitor-facing type, shared by the public site and the auth shell so sign-in
+ * reads as the same product as the landing page. Repoints the shared tokens so
+ * `font-display` utilities resolve to Playfair Display here while admin keeps
+ * Outfit. */
+.marketing-surface,
+.auth-surface {
+  --font-display: var(--font-marketing-display);
+  --font-body: var(--font-marketing-body);
+  font-family: var(--font-body), var(--font-sans), sans-serif;
+}
+
+/* Page and section titles pick up the display face. Scoped by element rather
+ * than a utility class because PageHeader is shared with /app, which stays on
+ * the body face. */
+.admin-surface h1,
+.admin-surface h2 {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  letter-spacing: -0.015em;
+}
+
+/* Sized here rather than per form so all seven auth forms stay in step.
+ * Unlayered on purpose: it has to win over the `h-9` utility on the primitive.
+ * Matched by element, not `data-slot`: FormControl is a Slot and replaces the
+ * input's own data-slot with "form-control". */
+.auth-surface input,
+.auth-surface form button[type="submit"],
+.auth-surface [data-auth-social] {
+  height: 2.75rem;
+}
+
+.auth-surface input {
+  background-color: var(--card);
+}
+
+/* Soft brand glow used behind the hero and the closing CTA, replacing the
+ * decorative blob artwork on the reference site. The two washes are the two
+ * stops of the brand gradient: mint from the top left, teal from the top
+ * right, so the glow reads as the gradient dissolved into the page. */
+.marketing-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(48rem 32rem at 12% -10%, color-mix(in oklab, var(--primary) 34%, transparent), transparent 65%),
+    radial-gradient(40rem 28rem at 88% 4%, color-mix(in oklab, var(--brand-sky) 22%, transparent), transparent 62%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes marketing-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(1.25rem);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Load-in choreography for the hero: draws the eye down the stack in reading
+   * order. Delay is set per element with an inline `animation-delay`. */
+  .marketing-surface [data-reveal],
+  .auth-surface [data-reveal] {
+    animation: marketing-fade-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+
+  /* Scroll reveal, CSS-only. Browsers without scroll-driven animations simply
+   * render the content in its final state, so there is no hidden-content risk
+   * and no scroll listener on the main thread. */
+  @supports (animation-timeline: view()) {
+    .marketing-surface [data-reveal-on-scroll] {
+      animation: marketing-fade-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 22%;
+    }
+  }
+}

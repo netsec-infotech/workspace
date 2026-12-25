@@ -1,0 +1,18 @@
+{
+  "$comment": "The WhatsApp QR gateway type-checks only once its opt-in dependency is installed (`npm run gateway:install`), because `baileys` is not part of the default install \u2014 see package.json `overrides` and documentations/cloud-docs/integrations/whatsapp-qr.md.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false
+  },
+  "include": [
+    "src/gateway/**/*.ts",
+    "tests/unit/whatsapp-qr-codec.test.ts",
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/node_modules",
+    "documentations",
+    "coverage"
+  ]
+}

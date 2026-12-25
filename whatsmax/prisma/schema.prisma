@@ -1,0 +1,2342 @@
+// WhatsMax — Prisma schema (MySQL)
+// 1:1 data-model port of the WhatsMine Laravel app.
+// Conventions:
+//   - PascalCase models @@map'd to the original snake_case tables
+//   - snake_case scalar fields (matches the source app's JSON API contracts)
+//   - Int primary/foreign keys (avoids BigInt JSON serialization issues in the JS stack)
+//   - managed created_at/updated_at; PascalCase enums
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum AiProvider {
+  openai
+  anthropic
+  gemini
+}
+
+enum ChannelAccountChannel {
+  whatsapp
+  instagram
+  messenger
+  sms
+  email
+  /// QR-linked WhatsApp (Baileys companion device). Unofficial transport —
+  /// no templates, no 24h session window, sends brokered via the gateway.
+  /// Appended at the END of the list: MySQL stores enums by ordinal, so
+  /// inserting mid-list would rewrite every existing row.
+  whatsapp_qr
+  /// Telegram Bot API. Connected with a bot token from @BotFather; inbound
+  /// arrives on a per-account webhook. Appended, never inserted (see above).
+  telegram
+  /// WeChat Official Account (公众号). Connected with an AppID + AppSecret;
+  /// inbound arrives as XML on a per-account webhook and replies go out through
+  /// the customer-service message API. Appended, never inserted (see above).
+  wechat
+}
+
+enum ChannelAccountStatus {
+  active
+  inactive
+  error
+}
+
+enum CouponKind {
+  percent
+  fixed
+}
+
+enum CouponDuration {
+  once
+  forever
+  repeating
+}
+
+enum MessageDirection {
+  in
+  out
+}
+
+enum MessageType {
+  text
+  template
+  media
+  interactive
+  reaction
+  image
+  video
+  document
+  audio
+  location
+  contacts
+  sticker
+  order
+  poll
+  event
+  unsupported
+}
+
+enum MessageStatus {
+  queued
+  sent
+  delivered
+  read
+  failed
+}
+
+enum MessageSentBy {
+  human
+  bot
+  automation
+  broadcast
+}
+
+enum SmsProvider {
+  twilio
+  nexmo
+  messagebird
+  plivo
+  telnyx
+  infobip
+  clicksend
+  smsbd
+  reve
+  bulksmsbd
+  sms_dot_bd
+  mimsms
+  fast2sms
+  msg91
+  amazon_sns
+}
+
+enum SocialNetwork {
+  facebook
+  instagram
+  linkedin
+  twitter
+  youtube
+  tiktok
+}
+
+enum AiKbDocumentSourceType {
+  file
+  url
+  text
+  sitemap
+  faq
+}
+
+enum AiKbDocumentStatus {
+  pending
+  indexing
+  indexed
+  error
+}
+
+enum AiKnowledgeBaseStatus {
+  active
+  indexing
+  error
+}
+
+enum AiRunStatus {
+  ok
+  error
+  guardrail_trip
+}
+
+enum AutomationStatus {
+  active
+  paused
+  draft
+}
+
+enum AutomationRunStatus {
+  pending
+  running
+  completed
+  failed
+  cancelled
+  waiting
+}
+
+enum AutomationRunLogResult {
+  ok
+  skipped
+  error
+}
+
+enum CampaignChannel {
+  whatsapp
+  sms
+  email
+  /// See ChannelAccountChannel.whatsapp_qr — appended, never inserted.
+  whatsapp_qr
+}
+
+enum CampaignAudienceType {
+  segment
+  contact_list
+  tag
+  csv
+}
+
+enum CampaignStatus {
+  draft
+  queued
+  sending
+  paused
+  completed
+  failed
+}
+
+enum CampaignRecipientStatus {
+  queued
+  sent
+  delivered
+  read
+  failed
+}
+
+enum ConversationStatus {
+  open
+  pending
+  resolved
+  snoozed
+}
+
+enum IntegrationMode {
+  test
+  live
+}
+
+enum IntegrationLastTestStatus {
+  ok
+  fail
+  untested
+}
+
+enum IntegrationAuditAction {
+  create
+  update
+  delete
+  enable
+  disable
+  test
+  rotate
+}
+
+enum SegmentType {
+  static
+  dynamic
+}
+
+enum SocialPostStatus {
+  draft
+  scheduled
+  publishing
+  published
+  failed
+}
+
+enum SocialPostAccountStatus {
+  pending
+  published
+  failed
+}
+
+enum LeadScrapeStatus {
+  pending
+  running
+  done
+  failed
+}
+
+enum LeadWhatsappStatus {
+  unknown
+  valid
+  invalid
+}
+
+enum LeadScoreBand {
+  hot
+  warm
+  cold
+}
+
+enum WhatsappAutoReplyTriggerType {
+  keyword
+  welcome
+  away
+  out_of_hours
+}
+
+enum WhatsappAutoReplyMatchMode {
+  exact
+  contains
+  regex
+}
+
+enum WhatsappAutoReplyResponseKind {
+  text
+  template
+  media
+  flow
+}
+
+enum WhatsappTemplateCategory {
+  MARKETING
+  UTILITY
+  AUTHENTICATION
+}
+
+enum WhatsappTemplateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAUSED
+}
+
+enum WhatsappWabaStatus {
+  active
+  inactive
+  error
+}
+
+enum WhatsappWidgetPosition {
+  bottom_right
+  bottom_left
+}
+
+enum UserTheme {
+  dark
+  light
+}
+
+// ============================================================
+// AUTH & TENANCY
+// ============================================================
+
+model AdminUser {
+  id                        Int       @id @default(autoincrement())
+  name                      String    @db.VarChar(255)
+  email                     String    @unique @db.VarChar(255)
+  password                  String    @db.VarChar(255)
+  two_factor_secret         String?   @db.Text
+  two_factor_recovery_codes String?   @db.Text
+  two_factor_confirmed_at   DateTime?
+  status                    String    @default("ACTIVE") @db.VarChar(20)
+  remember_token            String?   @db.VarChar(100)
+  created_at                DateTime  @default(now())
+  updated_at                DateTime  @updatedAt
+
+  adminRoles         AdminRole[]
+  assignedClientSubs ClientSubscription[]
+
+  @@map("admin_users")
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(255)
+  key         String   @unique @db.VarChar(255)
+  description String?  @db.Text
+  is_system   Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  adminRoles      AdminRole[]
+  rolePermissions RolePermission[]
+
+  @@index([key])
+  @@map("roles")
+}
+
+model Permission {
+  id          Int      @id @default(autoincrement())
+  key         String   @unique @db.VarChar(255)
+  name        String   @db.VarChar(255)
+  category    String   @db.VarChar(255)
+  description String?  @db.Text
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+
+  @@index([category])
+  @@map("permissions")
+}
+
+model RolePermission {
+  role_id       Int
+  permission_id Int
+  role          Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@id([role_id, permission_id])
+  @@index([permission_id])
+  @@map("role_permission")
+}
+
+model AdminRole {
+  admin_user_id Int
+  role_id       Int
+  adminUser     AdminUser @relation(fields: [admin_user_id], references: [id], onDelete: Cascade)
+  role          Role      @relation(fields: [role_id], references: [id], onDelete: Cascade)
+
+  @@id([admin_user_id, role_id])
+  @@index([role_id])
+  @@map("admin_role")
+}
+
+model Client {
+  id                Int      @id @default(autoincrement())
+  name              String   @db.VarChar(255)
+  logo_path         String?  @db.VarChar(255)
+  logo_disk         String?  @default("public") @db.VarChar(255)
+  primary_color     String?  @db.VarChar(7)
+  custom_domain     String?  @db.VarChar(255)
+  tagline           String?  @db.VarChar(255)
+  support_email     String?  @db.VarChar(255)
+  email             String?  @db.VarChar(255)
+  phone             String?  @db.VarChar(64)
+  address           String?  @db.Text
+  status            String   @default("active") @db.VarChar(32)
+  base_currency     String   @default("USD") @db.VarChar(10)
+  currency_symbol   String   @default("$") @db.VarChar(16)
+  currency_position String   @default("before") @db.VarChar(32)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  settings      ClientSetting[]
+  subscriptions ClientSubscription[]
+  invitations   Invitation[]
+
+  @@index([email])
+  @@map("clients")
+}
+
+model ClientSetting {
+  id         Int      @id @default(autoincrement())
+  client_id  Int
+  key        String   @db.VarChar(255)
+  value      String?  @db.Text
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  client     Client   @relation(fields: [client_id], references: [id], onDelete: Cascade)
+
+  @@unique([client_id, key])
+  @@map("client_settings")
+}
+
+model Workspace {
+  id             Int      @id @default(autoincrement())
+  owner_id       Int?
+  client_id      Int?
+  name           String   @db.VarChar(255)
+  default_locale String   @default("en") @db.VarChar(10)
+  currency_code  String?  @db.VarChar(10)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  owner   User?           @relation("WorkspaceOwner", fields: [owner_id], references: [id])
+  members WorkspaceUser[]
+
+  @@index([client_id])
+  @@index([owner_id])
+  @@map("workspaces")
+}
+
+model WorkspaceUser {
+  id           Int       @id @default(autoincrement())
+  workspace_id Int
+  user_id      Int
+  role         String    @default("member") @db.VarChar(32)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  workspace    Workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([workspace_id, user_id])
+  @@index([user_id])
+  @@map("workspace_user")
+}
+
+model User {
+  id                        Int       @id @default(autoincrement())
+  client_id                 Int?
+  workspace_id              Int?
+  name                      String    @db.VarChar(255)
+  email                     String    @unique @db.VarChar(255)
+  avatar                    String?   @db.VarChar(255)
+  role                      String    @default("client") @db.VarChar(32)
+  status                    String    @default("active") @db.VarChar(32)
+  client_role               String?   @db.VarChar(32)
+  email_verified_at         DateTime?
+  password                  String    @db.VarChar(255)
+  two_factor_secret         String?   @db.Text
+  two_factor_recovery_codes String?   @db.Text
+  two_factor_confirmed_at   DateTime?
+  locale                    String?   @db.VarChar(10)
+  display_currency          String?   @db.VarChar(10)
+  theme                     UserTheme @default(light)
+  timezone                  String?   @default("UTC") @db.VarChar(64)
+  remember_token            String?   @db.VarChar(100)
+  created_at                DateTime  @default(now())
+  updated_at                DateTime  @updatedAt
+
+  ownedWorkspaces         Workspace[]              @relation("WorkspaceOwner")
+  leadActivities          LeadActivity[]           @relation("LeadActivityUser")
+  workspaceMemberships    WorkspaceUser[]
+  subscriptions           Subscription[]
+  paymentTransactions     PaymentTransaction[]
+  auditLogs               AuditLog[]
+  internalNotes           InternalNote[]
+  invitationsSent         Invitation[]             @relation("InvitedBy")
+  notificationPreferences NotificationPreference[]
+  onboardingSteps         OnboardingStep[]
+  pushSubscriptions       PushSubscription[]
+  socialAccounts          SocialAccount[]
+  supportTickets          SupportTicket[]
+  supportReplies          SupportReply[]
+  webhookEndpoints        WebhookEndpoint[]
+  iyzicoCheckouts         IyzicoCheckoutSession[]
+
+  @@index([client_id])
+  @@index([workspace_id])
+  @@map("users")
+}
+
+model Invitation {
+  id          Int       @id @default(autoincrement())
+  client_id   Int?
+  email       String    @db.VarChar(255)
+  role        String?   @db.VarChar(255)
+  client_role String?   @db.VarChar(255)
+  token       String    @unique @db.VarChar(64)
+  invited_by  Int?
+  accepted_at DateTime?
+  expires_at  DateTime
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  client      Client?   @relation(fields: [client_id], references: [id])
+  invitedBy   User?     @relation("InvitedBy", fields: [invited_by], references: [id])
+
+  @@index([client_id])
+  @@index([email, client_id])
+  @@index([invited_by])
+  @@map("invitations")
+}
+
+/// One row per fulfilled checkout return, so a success URL can only be redeemed
+/// once. Without it, revisiting the URL re-ran activation: a cancelled plan came
+/// back to life, or the next renewal date was pushed forward for free.
+model CheckoutFulfilment {
+  id              Int      @id @default(autoincrement())
+  gateway         String   @db.VarChar(32)
+  session_id      String   @db.VarChar(191)
+  user_id         Int?
+  subscription_id Int?
+  created_at      DateTime @default(now())
+
+  @@unique([gateway, session_id])
+  @@map("checkout_fulfilments")
+}
+
+model MagicLink {
+  id         Int       @id @default(autoincrement())
+  email      String    @db.VarChar(255)
+  token      String    @unique @db.VarChar(64)
+  /// What the token is for. `magic_link` | `oauth` | `invitation` are the user
+  /// proving their own identity, so a 2FA-enabled account must still pass the
+  /// second factor. `impersonate` | `impersonation_return` are minted for an
+  /// admin who already authenticated, so they skip the client's TOTP.
+  purpose    String    @default("magic_link") @db.VarChar(32)
+  expires_at DateTime
+  used_at    DateTime?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  @@index([token])
+  @@map("magic_links")
+}
+
+model PasswordResetToken {
+  email      String   @id @db.VarChar(255)
+  token      String   @db.VarChar(255)
+  created_at DateTime @default(now())
+
+  @@map("password_reset_tokens")
+}
+
+model PersonalAccessToken {
+  id             Int       @id @default(autoincrement())
+  tokenable_type String    @db.VarChar(255)
+  tokenable_id   Int
+  name           String    @db.Text
+  token          String    @unique @db.VarChar(64)
+  abilities      String?   @db.Text
+  last_used_at   DateTime?
+  expires_at     DateTime?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  @@index([tokenable_type, tokenable_id])
+  @@index([expires_at])
+  @@map("personal_access_tokens")
+}
+
+model SocialAccount {
+  id            Int      @id @default(autoincrement())
+  user_id       Int
+  provider      String   @db.VarChar(32)
+  provider_id   String   @db.VarChar(255)
+  email         String?  @db.VarChar(255)
+  avatar_url    String?  @db.VarChar(255)
+  access_token  String?  @db.VarChar(255)
+  refresh_token String?  @db.VarChar(255)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  user          User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([provider, provider_id])
+  @@index([user_id, provider])
+  @@map("social_accounts")
+}
+
+model NotificationPreference {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  channel    String   @default("database") @db.VarChar(32)
+  event      String   @db.VarChar(100)
+  enabled    Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, channel, event])
+  @@map("notification_preferences")
+}
+
+model Notification {
+  id              String    @id @db.Char(36)
+  type            String    @db.VarChar(255)
+  notifiable_type String    @db.VarChar(255)
+  notifiable_id   Int
+  data            Json
+  read_at         DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  @@index([notifiable_type, notifiable_id])
+  @@index([notifiable_type, notifiable_id, read_at])
+  @@map("notifications")
+}
+
+model OnboardingStep {
+  id           Int       @id @default(autoincrement())
+  user_id      Int
+  step         String    @db.VarChar(100)
+  completed    Boolean   @default(false)
+  completed_at DateTime?
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  user         User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, step])
+  @@map("onboarding_steps")
+}
+
+model PushSubscription {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  endpoint   String   @db.Text
+  p256dh_key String   @db.Text
+  auth_key   String   @db.Text
+  ua         String?  @db.VarChar(255)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("push_subscriptions")
+}
+
+// ============================================================
+// BILLING
+// ============================================================
+
+model Plan {
+  id                  Int      @id @default(autoincrement())
+  name                String   @db.VarChar(255)
+  slug                String   @unique @db.VarChar(255)
+  description         String?  @db.Text
+  price_cents         Int
+  currency_code       String   @db.VarChar(10)
+  interval            String   @default("month") @db.VarChar(20)
+  monthly_price_cents Int?
+  yearly_price_cents  Int?
+  trial_days          Int      @default(0)
+  stripe_monthly_id   String?  @db.VarChar(255)
+  stripe_yearly_id    String?  @db.VarChar(255)
+  paddle_monthly_id   String?  @db.VarChar(255)
+  paddle_yearly_id    String?  @db.VarChar(255)
+  features            Json?
+  limits              Json?
+  featured            Boolean  @default(false)
+  popular             Boolean  @default(false)
+  white_label_enabled Boolean  @default(false)
+  sort_order          Int      @default(0)
+  enabled             Boolean  @default(true)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  subscriptions       Subscription[]
+  clientSubscriptions ClientSubscription[]
+  iyzicoPricingPlans  IyzicoPricingPlan[]
+  iyzicoCheckouts     IyzicoCheckoutSession[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id                      Int                  @id @default(autoincrement())
+  user_id                 Int
+  plan_id                 Int
+  status                  String               @db.VarChar(32)
+  billing_cycle           String?              @db.VarChar(16)
+  starts_at               DateTime?
+  ends_at                 DateTime?
+  gateway                 String               @db.VarChar(32)
+  gateway_subscription_id String?              @db.VarChar(255)
+  gateway_metadata        Json?
+  renews_at               DateTime?
+  trial_ends_at           DateTime?
+  trial_reminder_sent_at  DateTime?
+  created_at              DateTime             @default(now())
+  updated_at              DateTime             @updatedAt
+  user                    User                 @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  plan                    Plan                 @relation(fields: [plan_id], references: [id], onDelete: Cascade)
+  paymentTransactions     PaymentTransaction[]
+
+  @@unique([gateway, gateway_subscription_id])
+  @@index([gateway_subscription_id])
+  @@index([plan_id])
+  @@index([user_id, status])
+  @@map("subscriptions")
+}
+
+model ClientSubscription {
+  id                   Int        @id @default(autoincrement())
+  client_id            Int
+  plan_id              Int
+  billing_cycle        String     @db.VarChar(16)
+  starts_at            DateTime?
+  ends_at              DateTime?
+  status               String     @default("active") @db.VarChar(32)
+  assigned_by_admin_id Int?
+  created_at           DateTime   @default(now())
+  updated_at           DateTime   @updatedAt
+  client               Client     @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  plan                 Plan       @relation(fields: [plan_id], references: [id], onDelete: Cascade)
+  assignedByAdmin      AdminUser? @relation(fields: [assigned_by_admin_id], references: [id])
+
+  @@index([assigned_by_admin_id])
+  @@index([client_id, status])
+  @@index([plan_id])
+  @@map("client_subscriptions")
+}
+
+model PaymentTransaction {
+  id                     Int           @id @default(autoincrement())
+  subscription_id        Int?
+  coupon_id              Int?
+  user_id                Int?
+  gateway                String        @db.VarChar(32)
+  gateway_transaction_id String?       @db.VarChar(255)
+  amount_cents           Int           @default(0)
+  currency_code          String?       @db.VarChar(10)
+  status                 String        @default("pending") @db.VarChar(32)
+  refunded_at            DateTime?
+  refund_reason          String?       @db.VarChar(255)
+  refunded_cents         Int?
+  invoice_path           String?       @db.VarChar(255)
+  tax_amount_cents       Int?
+  payload                Json?
+  created_at             DateTime      @default(now())
+  updated_at             DateTime      @updatedAt
+  subscription           Subscription? @relation(fields: [subscription_id], references: [id])
+  user                   User?         @relation(fields: [user_id], references: [id])
+
+  @@unique([gateway, gateway_transaction_id])
+  @@index([coupon_id])
+  @@index([gateway_transaction_id])
+  @@index([subscription_id])
+  @@index([user_id])
+  @@map("payment_transactions")
+}
+
+model Coupon {
+  id                  Int            @id @default(autoincrement())
+  code                String         @unique @db.VarChar(64)
+  kind                CouponKind     @default(percent)
+  amount              Int
+  duration            CouponDuration @default(once)
+  duration_in_months  Int?
+  applies_to_plan_ids Json?
+  max_redemptions     Int?
+  times_redeemed      Int            @default(0)
+  enabled             Boolean        @default(true)
+  expires_at          DateTime?
+  stripe_coupon_id    String?        @db.VarChar(255)
+  created_at          DateTime       @default(now())
+  updated_at          DateTime       @updatedAt
+
+  @@map("coupons")
+}
+
+model Currency {
+  code          String   @id @db.VarChar(10)
+  symbol        String   @db.VarChar(10)
+  decimals      Int      @default(2)
+  exchange_rate Decimal  @default(1.00000000) @db.Decimal(18, 8)
+  is_default    Boolean  @default(false)
+  enabled       Boolean  @default(true)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@map("currencies")
+}
+
+model PaymentGatewayConfig {
+  id          Int      @id @default(autoincrement())
+  gateway     String   @unique @db.VarChar(32)
+  test_mode   Boolean  @default(true)
+  enabled     Boolean  @default(false)
+  credentials String?  @db.Text
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@map("payment_gateway_configs")
+}
+
+/// iyzico has no way to attach a price to a subscription on the fly: every
+/// checkout must reference a pre-created pricing plan, which lives under a
+/// product. Both are immutable once created, so we key them by a fingerprint of
+/// everything that would change the plan (price, currency, cycle, mode) and
+/// reuse the reference code.
+model IyzicoPricingPlan {
+  id                          Int      @id @default(autoincrement())
+  plan_id                     Int
+  billing_cycle               String   @db.VarChar(10)
+  /// test | live — sandbox and production reference codes are disjoint.
+  mode                        String   @db.VarChar(10)
+  fingerprint                 String   @unique @db.VarChar(64)
+  product_reference_code      String   @db.VarChar(191)
+  pricing_plan_reference_code String   @db.VarChar(191)
+  created_at                  DateTime @default(now())
+  updated_at                  DateTime @updatedAt
+
+  plan Plan @relation(fields: [plan_id], references: [id], onDelete: Cascade)
+
+  @@index([mode, pricing_plan_reference_code], map: "iyzico_plans_mode_ref_idx")
+  @@index([plan_id])
+  @@map("iyzico_pricing_plans")
+}
+
+/// iyzico's checkout form is embedded HTML, not a hosted redirect, and its
+/// callback carries only the token — no metadata. This row both stores the form
+/// markup for the page we render and maps the token back to the user/plan it
+/// was created for.
+model IyzicoCheckoutSession {
+  id                          Int       @id @default(autoincrement())
+  token                       String    @unique @db.VarChar(191)
+  user_id                     Int
+  plan_id                     Int
+  billing_cycle               String    @db.VarChar(10)
+  pricing_plan_reference_code String    @db.VarChar(191)
+  checkout_form_content       String    @db.LongText
+  expires_at                  DateTime
+  consumed_at                 DateTime?
+  created_at                  DateTime  @default(now())
+  updated_at                  DateTime  @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [plan_id], references: [id], onDelete: Cascade)
+
+  @@index([expires_at])
+  @@index([user_id])
+  @@index([plan_id])
+  @@map("iyzico_checkout_sessions")
+}
+
+model TaxRate {
+  id                 Int      @id @default(autoincrement())
+  name               String   @db.VarChar(255)
+  country            String   @db.VarChar(2)
+  region             String?  @db.VarChar(255)
+  percentage         Decimal  @db.Decimal(5, 2)
+  inclusive          Boolean  @default(false)
+  enabled            Boolean  @default(true)
+  stripe_tax_rate_id String?  @db.VarChar(255)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  @@index([country, region])
+  @@map("tax_rates")
+}
+
+model BillingEvent {
+  id           Int       @id @default(autoincrement())
+  gateway      String    @db.VarChar(32)
+  event_id     String?   @db.VarChar(255)
+  event_type   String    @db.VarChar(255)
+  payload      Json
+  processed_at DateTime?
+  error        String?   @db.Text
+  attempts     Int       @default(0)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+
+  @@index([event_type, processed_at])
+  @@index([gateway, event_id])
+  @@map("billing_events")
+}
+
+// ============================================================
+// SHARED MESSAGING (Contacts, Conversations, Messages)
+// ============================================================
+
+model Contact {
+  id                  Int       @id @default(autoincrement())
+  uuid                String    @unique @db.Char(36)
+  workspace_id        Int
+  phone_e164          String?   @db.VarChar(20)
+  email               String?
+  first_name          String?   @db.VarChar(128)
+  last_name           String?   @db.VarChar(128)
+  /// TEXT, not VARCHAR: Meta CDN avatar URLs run 600-900 chars (Laravel
+  /// migration 2026_09_12_000100 widened it after inbound IG DMs were lost).
+  avatar              String?   @db.Text
+  country             String?   @db.VarChar(4)
+  language            String?   @db.VarChar(8)
+  opt_in_whatsapp     Boolean   @default(false)
+  opt_in_sms          Boolean   @default(false)
+  opt_in_email        Boolean   @default(true)
+  custom_fields       Json?
+  last_seen_at        DateTime?
+  source              String?   @db.VarChar(64)
+  lead_id             Int?
+  /// WhatsApp number verification, denormalized from whatsapp_number_checks.
+  /// null = never checked. The check table is the source of truth; these
+  /// columns exist so the campaign audience query stays a single index scan
+  /// (see deliverabilityFilter / resolveEligibleContactIds).
+  has_whatsapp        Boolean?
+  whatsapp_checked_at DateTime?
+  /// WhatsApp's canonical jid, which often differs from phone_e164
+  /// (Brazil's 9th digit, Mexico's 1 prefix). This is what you must send to.
+  whatsapp_jid        String?   @db.VarChar(64)
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+  deleted_at          DateTime?
+
+  conversations Conversation[]
+  tagPivots     ContactTagPivot[]
+  segmentPivots SegmentContact[]
+
+  @@unique([workspace_id, phone_e164])
+  @@index([email])
+  @@index([workspace_id])
+  @@index([workspace_id, has_whatsapp])
+  @@map("contacts")
+}
+
+model ContactTag {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int
+  name         String   @db.VarChar(64)
+  color        String   @default("#6366f1") @db.VarChar(16)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  contactPivots ContactTagPivot[]
+
+  @@unique([workspace_id, name])
+  @@map("contact_tags")
+}
+
+model ContactTagPivot {
+  contact_id Int
+  tag_id     Int
+  contact    Contact    @relation(fields: [contact_id], references: [id], onDelete: Cascade)
+  tag        ContactTag @relation(fields: [tag_id], references: [id], onDelete: Cascade)
+
+  @@id([contact_id, tag_id])
+  @@index([tag_id])
+  @@map("contact_tag_pivot")
+}
+
+model Segment {
+  id            Int         @id @default(autoincrement())
+  workspace_id  Int
+  name          String      @db.VarChar(128)
+  type          SegmentType @default(static)
+  rules_json    Json?
+  contact_count Int         @default(0)
+  created_at    DateTime    @default(now())
+  updated_at    DateTime    @updatedAt
+
+  contactPivots SegmentContact[]
+
+  @@index([workspace_id])
+  @@map("segments")
+}
+
+model SegmentContact {
+  segment_id Int
+  contact_id Int
+  segment    Segment @relation(fields: [segment_id], references: [id], onDelete: Cascade)
+  contact    Contact @relation(fields: [contact_id], references: [id], onDelete: Cascade)
+
+  @@id([segment_id, contact_id])
+  @@index([contact_id])
+  @@map("segment_contact")
+}
+
+model ChannelAccount {
+  id                  Int                   @id @default(autoincrement())
+  workspace_id        Int
+  channel             ChannelAccountChannel
+  provider            String?               @db.VarChar(64)
+  credentials         String?               @db.Text
+  display_name        String                @db.VarChar(128)
+  phone_number_id     String?               @db.VarChar(64)
+  business_account_id String?               @db.VarChar(64)
+  status              ChannelAccountStatus  @default(inactive)
+  meta_json           Json?
+  created_at          DateTime              @default(now())
+  updated_at          DateTime              @updatedAt
+
+  conversations Conversation[]
+
+  @@index([workspace_id])
+  @@map("channel_accounts")
+}
+
+model Conversation {
+  id                 Int                @id @default(autoincrement())
+  uuid               String             @unique @db.Char(36)
+  workspace_id       Int
+  channel_account_id Int?
+  contact_id         Int
+  external_thread_id String?            @db.VarChar(128)
+  status             ConversationStatus @default(open)
+  assigned_user_id   Int?
+  assigned_to        String             @default("bot") @db.VarChar(16)
+  handover_at        DateTime?
+  last_message_at    DateTime?
+  first_response_at  DateTime?
+  resolved_at        DateTime?
+  last_inbound_at    DateTime?
+  unread_count       Int                @default(0)
+  created_at         DateTime           @default(now())
+  updated_at         DateTime           @updatedAt
+
+  contact        Contact                  @relation(fields: [contact_id], references: [id], onDelete: Cascade)
+  channelAccount ChannelAccount?          @relation(fields: [channel_account_id], references: [id])
+  messages       Message[]
+  internalNotes  InternalNote[]
+  labels         InboxLabelConversation[]
+  activities     ConversationActivity[]
+
+  @@index([contact_id])
+  @@index([last_message_at])
+  @@index([workspace_id])
+  @@index([workspace_id, status])
+  @@map("conversations")
+}
+
+/// Audit trail shown on the conversation's Activity tab. `type` is one of
+/// created | assigned | transferred | unassigned | status_changed | handover |
+/// label_added | label_removed. `user_id` null = system, automation or contact.
+model ConversationActivity {
+  id              Int      @id @default(autoincrement())
+  workspace_id    Int
+  conversation_id Int
+  type            String   @db.VarChar(32)
+  user_id         Int?
+  meta            Json?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  conversation Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id, created_at])
+  @@index([workspace_id])
+  @@map("conversation_activities")
+}
+
+model Message {
+  id                  Int              @id @default(autoincrement())
+  conversation_id     Int
+  direction           MessageDirection
+  channel             String           @db.VarChar(32)
+  type                MessageType      @default(text)
+  payload             Json?
+  body                String?          @db.Text
+  media_id            Int?
+  status              MessageStatus    @default(queued)
+  provider_message_id String?          @db.VarChar(255)
+  error_json          Json?
+  sent_by             MessageSentBy    @default(human)
+  user_id             Int?
+  sent_at             DateTime?
+  created_at          DateTime         @default(now())
+  updated_at          DateTime         @updatedAt
+  conversation        Conversation     @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id, status])
+  @@index([conversation_id])
+  @@index([conversation_id, sent_at])
+  @@index([provider_message_id])
+  @@map("messages")
+}
+
+model InternalNote {
+  id                 Int          @id @default(autoincrement())
+  conversation_id    Int
+  user_id            Int
+  body               String       @db.Text
+  mentioned_user_ids Json?
+  created_at         DateTime     @default(now())
+  updated_at         DateTime     @updatedAt
+  conversation       Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  user               User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id])
+  @@index([user_id])
+  @@map("internal_notes")
+}
+
+model InboxNote {
+  id              Int      @id @default(autoincrement())
+  conversation_id Int
+  user_id         Int?
+  body            String   @db.Text
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  @@index([conversation_id])
+  @@map("inbox_notes")
+}
+
+model InboxAssignment {
+  conversation_id Int
+  user_id         Int
+  assigned_at     DateTime @default(now())
+  assigned_by     Int?
+
+  @@id([conversation_id, user_id])
+  @@map("inbox_assignments")
+}
+
+model InboxCannedReply {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int
+  shortcut     String   @db.VarChar(64)
+  body         String   @db.Text
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@unique([workspace_id, shortcut])
+  @@map("inbox_canned_replies")
+}
+
+model InboxLabel {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int
+  name         String   @db.VarChar(64)
+  color        String   @default("#6366f1") @db.VarChar(16)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  conversations InboxLabelConversation[]
+
+  @@unique([workspace_id, name])
+  @@map("inbox_labels")
+}
+
+model InboxLabelConversation {
+  label_id        Int
+  conversation_id Int
+  label           InboxLabel   @relation(fields: [label_id], references: [id], onDelete: Cascade)
+  conversation    Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@id([label_id, conversation_id])
+  @@index([conversation_id])
+  @@map("inbox_label_conversation")
+}
+
+// ============================================================
+// WHATSAPP
+// ============================================================
+
+model WhatsappBusinessAccount {
+  id                        Int                @id @default(autoincrement())
+  workspace_id              Int
+  waba_id                   String             @unique @db.VarChar(64)
+  credentials               String?            @db.Text
+  webhook_verify_token      String?            @unique @db.VarChar(512)
+  webhook_verify_token_hash String?            @db.VarChar(64)
+  status                    WhatsappWabaStatus @default(inactive)
+  meta_json                 Json?
+  created_at                DateTime           @default(now())
+  updated_at                DateTime           @updatedAt
+
+  phoneNumbers WhatsappPhoneNumber[]
+
+  @@index([webhook_verify_token_hash])
+  @@index([workspace_id])
+  @@map("whatsapp_business_accounts")
+}
+
+model WhatsappPhoneNumber {
+  id                       Int                     @id @default(autoincrement())
+  waba_id_fk               Int
+  phone_number_id          String                  @unique @db.VarChar(64)
+  display_phone            String?                 @db.VarChar(32)
+  verified_name            String?                 @db.VarChar(128)
+  quality_rating           String?                 @db.VarChar(32)
+  messaging_limit_tier     String?                 @db.VarChar(64)
+  code_verification_status String?                 @db.VarChar(255)
+  name_status              String?                 @db.VarChar(64)
+  requested_verified_name  String?                 @db.VarChar(128)
+  account_mode             String?                 @db.VarChar(32)
+  created_at               DateTime                @default(now())
+  updated_at               DateTime                @updatedAt
+  waba                     WhatsappBusinessAccount @relation(fields: [waba_id_fk], references: [id], onDelete: Cascade)
+
+  @@index([waba_id_fk])
+  @@map("whatsapp_phone_numbers")
+}
+
+model WhatsappTemplate {
+  id               Int                      @id @default(autoincrement())
+  workspace_id     Int
+  waba_id          String                   @db.VarChar(64)
+  name             String                   @db.VarChar(128)
+  language         String                   @default("en") @db.VarChar(8)
+  category         WhatsappTemplateCategory @default(MARKETING)
+  status           WhatsappTemplateStatus   @default(PENDING)
+  components       Json?
+  rejection_reason String?                  @db.Text
+  meta_template_id String?                  @db.VarChar(64)
+  created_at       DateTime                 @default(now())
+  updated_at       DateTime                 @updatedAt
+
+  submissions WhatsappTemplateSubmission[]
+
+  @@index([waba_id])
+  @@index([workspace_id])
+  @@map("whatsapp_templates")
+}
+
+model WhatsappTemplateSubmission {
+  id          Int              @id @default(autoincrement())
+  template_id Int
+  user_id     Int?
+  action      String           @db.VarChar(32)
+  payload     Json?
+  created_at  DateTime         @default(now())
+  template    WhatsappTemplate @relation(fields: [template_id], references: [id], onDelete: Cascade)
+
+  @@index([template_id])
+  @@map("whatsapp_template_submissions")
+}
+
+model WhatsappAutoReply {
+  id                 Int                           @id @default(autoincrement())
+  workspace_id       Int
+  channel_account_id Int?
+  trigger_type       WhatsappAutoReplyTriggerType  @default(keyword)
+  match_mode         WhatsappAutoReplyMatchMode    @default(contains)
+  keywords           Json?
+  schedule_json      Json?
+  response_kind      WhatsappAutoReplyResponseKind @default(text)
+  payload_json       Json?
+  enabled            Boolean                       @default(true)
+  priority           Int                           @default(0)
+  created_at         DateTime                      @default(now())
+  updated_at         DateTime                      @updatedAt
+
+  @@index([workspace_id])
+  @@map("whatsapp_auto_replies")
+}
+
+model WhatsappWidget {
+  id                 Int                    @id @default(autoincrement())
+  workspace_id       Int
+  name               String?                @db.VarChar(128)
+  widget_key         String                 @unique @db.VarChar(64)
+  phone_number_id    String?                @db.VarChar(64)
+  display_phone      String?                @db.VarChar(32)
+  prefilled_message  String?                @db.Text
+  greeting_message   String?                @db.Text
+  agent_name         String?                @db.VarChar(64)
+  agent_avatar_color String                 @default("#25D366") @db.VarChar(16)
+  button_color       String                 @default("#25D366") @db.VarChar(16)
+  position           WhatsappWidgetPosition @default(bottom_right)
+  allowed_domains    Json?
+  working_hours_json Json?
+  created_at         DateTime               @default(now())
+  updated_at         DateTime               @updatedAt
+
+  @@index([workspace_id])
+  @@map("whatsapp_widgets")
+}
+
+// ============================================================
+// AI
+// ============================================================
+
+model AiProviderConfig {
+  id                  Int        @id @default(autoincrement())
+  workspace_id        Int
+  provider            AiProvider
+  credentials         String?    @db.Text
+  default_model_chat  String?    @db.VarChar(64)
+  default_model_embed String?    @db.VarChar(64)
+  enabled             Boolean    @default(true)
+  created_at          DateTime   @default(now())
+  updated_at          DateTime   @updatedAt
+
+  @@unique([workspace_id, provider])
+  @@map("ai_provider_configs")
+}
+
+model AiKnowledgeBase {
+  id              Int                   @id @default(autoincrement())
+  uuid            String                @unique @db.Char(36)
+  workspace_id    Int
+  name            String                @db.VarChar(128)
+  embedding_model String                @default("text-embedding-3-small") @db.VarChar(64)
+  dimensions      Int                   @default(1536)
+  status          AiKnowledgeBaseStatus @default(active)
+  created_at      DateTime              @default(now())
+  updated_at      DateTime              @updatedAt
+
+  documents AiKbDocument[]
+
+  @@index([workspace_id, status])
+  @@index([workspace_id])
+  @@map("ai_knowledge_bases")
+}
+
+model AiKbDocument {
+  id              Int                    @id @default(autoincrement())
+  uuid            String                 @unique @db.Char(36)
+  kb_id           Int
+  source_type     AiKbDocumentSourceType
+  source_ref      String?                @db.VarChar(512)
+  /// Why the last indexing attempt failed (shown on the document row).
+  error_message   String?                @db.VarChar(512)
+  title           String?                @db.VarChar(256)
+  status          AiKbDocumentStatus     @default(pending)
+  tokens          Int                    @default(0)
+  last_indexed_at DateTime?
+  created_at      DateTime               @default(now())
+  updated_at      DateTime               @updatedAt
+  kb              AiKnowledgeBase        @relation(fields: [kb_id], references: [id], onDelete: Cascade)
+  chunks          AiKbChunk[]
+
+  @@index([kb_id, status])
+  @@map("ai_kb_documents")
+}
+
+model AiKbChunk {
+  id          Int          @id @default(autoincrement())
+  kb_id       Int?
+  document_id Int
+  ord         Int          @default(0)
+  content     String       @db.Text
+  tokens      Int          @default(0)
+  embedding   String?      @db.LongText
+  created_at  DateTime     @default(now())
+  updated_at  DateTime     @updatedAt
+  document    AiKbDocument @relation(fields: [document_id], references: [id], onDelete: Cascade)
+
+  @@index([document_id])
+  @@index([kb_id])
+  @@map("ai_kb_chunks")
+}
+
+model AiChatbot {
+  id                 Int      @id @default(autoincrement())
+  uuid               String   @unique @db.Char(36)
+  workspace_id       Int
+  name               String   @db.VarChar(128)
+  ai_kb_id           Int?
+  system_prompt      String?  @db.Text
+  tone               String   @default("professional") @db.VarChar(64)
+  max_context_chunks Int      @default(5)
+  fallback_reply     String?  @db.VarChar(512)
+  channels           Json?
+  enabled            Boolean  @default(true)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  @@index([workspace_id])
+  @@map("ai_chatbots")
+}
+
+model AiRun {
+  id                Int         @id @default(autoincrement())
+  chatbot_id        Int?
+  conversation_id   Int?
+  prompt_tokens     Int         @default(0)
+  completion_tokens Int         @default(0)
+  cost_cents        Int         @default(0)
+  latency_ms        Int         @default(0)
+  model             String?     @db.VarChar(64)
+  status            AiRunStatus @default(ok)
+  created_at        DateTime    @default(now())
+  updated_at        DateTime    @updatedAt
+
+  @@index([chatbot_id, created_at])
+  @@index([chatbot_id])
+  @@index([conversation_id])
+  @@map("ai_runs")
+}
+
+// ============================================================
+// AUTOMATION
+// ============================================================
+
+model Automation {
+  id             Int              @id @default(autoincrement())
+  uuid           String           @unique @db.Char(36)
+  workspace_id   Int
+  name           String           @db.VarChar(128)
+  status         AutomationStatus @default(draft)
+  trigger_type   String?          @db.VarChar(64)
+  trigger_config Json?
+  trigger_token  String?          @unique @db.VarChar(64)
+  nodes          Json?
+  edges          Json?
+  run_count      Int              @default(0)
+  created_at     DateTime         @default(now())
+  updated_at     DateTime         @updatedAt
+
+  runs              AutomationRun[]
+  webhookDeliveries AutomationWebhookDelivery[]
+
+  @@index([workspace_id])
+  @@map("automations")
+}
+
+/// One inbound hit on an automation's public webhook URL (Shopify, WooCommerce
+/// or any other platform). Kept so the builder can show what a platform really
+/// sent — the only practical way to map its fields — and why a delivery was
+/// rejected. Pruned with the idempotency table (30 days).
+model AutomationWebhookDelivery {
+  id            Int      @id @default(autoincrement())
+  automation_id Int
+  workspace_id  Int
+  /// Preset the automation was configured with when this arrived.
+  platform      String   @db.VarChar(32)
+  /// Platform topic/event ("orders/create", "order.updated"), when it sends one.
+  event         String?  @db.VarChar(128)
+  /// accepted | ignored | duplicate | unauthorized | invalid | failed
+  status        String   @db.VarChar(16)
+  /// Rejection / failure reason, shown verbatim in the deliveries dialog.
+  error         String?  @db.Text
+  /// Body as parsed, truncated to a readable size (see MAX_STORED_PAYLOAD).
+  payload       Json?
+  /// Signature / topic / delivery-id headers only — never the whole request.
+  headers       Json?
+  contact_id    Int?
+  run_id        Int?
+  source_ip     String?  @db.VarChar(45)
+  created_at    DateTime @default(now())
+
+  automation Automation @relation(fields: [automation_id], references: [id], onDelete: Cascade)
+
+  @@index([automation_id, id])
+  @@index([created_at])
+  @@map("automation_webhook_deliveries")
+}
+
+model AutomationRun {
+  id              Int                 @id @default(autoincrement())
+  automation_id   Int
+  contact_id      Int?
+  status          AutomationRunStatus @default(pending)
+  context         Json?
+  current_node_id String?             @db.VarChar(64)
+  resume_node_id  String?             @db.VarChar(64)
+  error           String?             @db.Text
+  started_at      DateTime?
+  completed_at    DateTime?
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
+  automation      Automation          @relation(fields: [automation_id], references: [id], onDelete: Cascade)
+  logs            AutomationRunLog[]
+
+  @@index([automation_id])
+  @@index([contact_id])
+  @@map("automation_runs")
+}
+
+model AutomationRunLog {
+  id         Int                    @id @default(autoincrement())
+  run_id     Int
+  node_id    String?                @db.VarChar(64)
+  node_type  String?                @db.VarChar(64)
+  result     AutomationRunLogResult @default(ok)
+  message    String?                @db.Text
+  output     Json?
+  created_at DateTime               @default(now())
+  updated_at DateTime               @updatedAt
+  run        AutomationRun          @relation(fields: [run_id], references: [id], onDelete: Cascade)
+
+  @@index([run_id])
+  @@map("automation_run_logs")
+}
+
+// ============================================================
+// BROADCASTING
+// ============================================================
+
+model Campaign {
+  id                       Int                  @id @default(autoincrement())
+  uuid                     String               @unique @db.Char(36)
+  workspace_id             Int
+  name                     String               @db.VarChar(128)
+  channel                  CampaignChannel
+  /// Cloud API only — the Meta phone_number_id to send from.
+  whatsapp_phone_number_id String?              @db.VarChar(255)
+  /// "Send from" for channels that are identified by a ChannelAccount rather
+  /// than a Meta phone number id (whatsapp_qr, and anything non-Cloud-API
+  /// added later). Kept separate so CloudApi.forPhoneNumber lookups stay valid.
+  channel_account_id       Int?
+  audience_type            CampaignAudienceType @default(segment)
+  audience_ref             String?              @db.VarChar(256)
+  template_ref             Json?
+  payload_json             Json?
+  schedule_at              DateTime?
+  timezone                 String?              @db.VarChar(64)
+  status                   CampaignStatus       @default(draft)
+  totals_json              Json?
+  created_by               Int?
+  created_at               DateTime             @default(now())
+  updated_at               DateTime             @updatedAt
+
+  recipients CampaignRecipient[]
+
+  @@index([schedule_at])
+  @@index([workspace_id])
+  @@index([workspace_id, status])
+  @@index([channel_account_id])
+  @@map("campaigns")
+}
+
+model CampaignRecipient {
+  id                  Int                     @id @default(autoincrement())
+  campaign_id         Int
+  contact_id          Int
+  status              CampaignRecipientStatus @default(queued)
+  provider_message_id String?                 @db.VarChar(128)
+  tracking_token      String?                 @unique @db.VarChar(64)
+  unsubscribe_token   String?                 @unique @db.VarChar(64)
+  sent_at             DateTime?
+  delivered_at        DateTime?
+  read_at             DateTime?
+  clicked_at          DateTime?
+  opted_out_at        DateTime?
+  failed_reason       String?                 @db.VarChar(512)
+  created_at          DateTime                @default(now())
+  updated_at          DateTime                @updatedAt
+  campaign            Campaign                @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+
+  @@unique([campaign_id, contact_id])
+  @@index([campaign_id])
+  @@index([campaign_id, status])
+  @@index([provider_message_id])
+  @@map("campaign_recipients")
+}
+
+model SmsProviderConfig {
+  id           Int         @id @default(autoincrement())
+  workspace_id Int
+  provider     SmsProvider
+  credentials  String?     @db.Text
+  sender_id    String?     @db.VarChar(64)
+  is_default   Boolean     @default(false) @map("default")
+  created_at   DateTime    @default(now())
+  updated_at   DateTime    @updatedAt
+
+  @@unique([workspace_id, provider])
+  @@map("sms_provider_configs")
+}
+
+model WorkspaceSmtpConfig {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int
+  host         String   @db.VarChar(255)
+  port         Int      @default(587)
+  username     String   @db.VarChar(255)
+  password     String   @db.Text
+  encryption   String   @default("tls") @db.VarChar(16)
+  from_email   String   @db.VarChar(255)
+  from_name    String   @db.VarChar(255)
+  is_active    Boolean  @default(true)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@index([workspace_id])
+  @@map("workspace_smtp_configs")
+}
+
+model UsageMeter {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int
+  metric       String   @db.VarChar(64)
+  period       Int
+  value        Int      @default(0)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@unique([workspace_id, metric, period])
+  @@map("usage_meters")
+}
+
+// ============================================================
+// SOCIAL
+// ============================================================
+
+model SocialMediaAccount {
+  id               Int           @id @default(autoincrement())
+  workspace_id     Int
+  network          SocialNetwork
+  account_id       String        @db.VarChar(128)
+  name             String?       @db.VarChar(256)
+  picture_url      String?       @db.Text
+  access_token     String        @db.Text
+  refresh_token    String?       @db.Text
+  token_expires_at DateTime?
+  scopes           Json?
+  meta             Json?
+  active           Boolean       @default(true)
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
+
+  postTargets SocialMediaPostAccount[]
+
+  @@unique([workspace_id, network, account_id])
+  @@index([workspace_id])
+  @@map("social_media_accounts")
+}
+
+model SocialMediaPost {
+  id               Int              @id @default(autoincrement())
+  workspace_id     Int
+  title            String?          @db.VarChar(256)
+  body             String?          @db.Text
+  media_urls       Json?
+  target_accounts  Json?
+  status           SocialPostStatus @default(draft)
+  scheduled_at     DateTime?
+  timezone         String?          @db.VarChar(64)
+  published_at     DateTime?
+  provider_post_id String?          @db.VarChar(255)
+  post_url         String?          @db.VarChar(255)
+  publish_results  Json?
+  ai_generated     Boolean          @default(false)
+  ai_prompt        String?          @db.Text
+  created_at       DateTime         @default(now())
+  updated_at       DateTime         @updatedAt
+
+  accountTargets SocialMediaPostAccount[]
+
+  @@index([scheduled_at])
+  @@index([workspace_id])
+  @@index([status, scheduled_at])
+  @@map("social_media_posts")
+}
+
+model SocialMediaPostAccount {
+  id                Int                     @id @default(autoincrement())
+  post_id           Int
+  social_account_id Int
+  status            SocialPostAccountStatus @default(pending)
+  platform_post_id  String?                 @db.VarChar(256)
+  error             String?                 @db.Text
+  published_at      DateTime?
+  created_at        DateTime                @default(now())
+  updated_at        DateTime                @updatedAt
+  post              SocialMediaPost         @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  socialAccount     SocialMediaAccount      @relation(fields: [social_account_id], references: [id], onDelete: Cascade)
+
+  @@unique([post_id, social_account_id])
+  @@index([post_id])
+  @@map("social_media_post_accounts")
+}
+
+// ============================================================
+// LEADS
+// ============================================================
+
+model Lead {
+  id                 Int                @id @default(autoincrement())
+  workspace_id       Int
+  stage_id           Int?
+  board_position     Int                @default(0)
+  stage_changed_at   DateTime?
+  next_follow_up_at  DateTime?
+  last_activity_at   DateTime?
+  name               String?            @db.VarChar(256)
+  phone              String?            @db.VarChar(32)
+  email              String?            @db.VarChar(256)
+  website            String?            @db.VarChar(512)
+  address            String?            @db.VarChar(512)
+  city               String?            @db.VarChar(128)
+  country            String?            @db.VarChar(64)
+  lat                Decimal?           @db.Decimal(10, 7)
+  lng                Decimal?           @db.Decimal(10, 7)
+  category           String?            @db.VarChar(128)
+  rating             Decimal?           @db.Decimal(3, 1)
+  review_count       Int                @default(0)
+  score              Int?               @db.UnsignedTinyInt
+  score_band         LeadScoreBand?
+  score_breakdown    Json?
+  scored_at          DateTime?
+  google_place_id    String?            @db.VarChar(128)
+  whatsapp_status    LeadWhatsappStatus @default(unknown)
+  pushed_to_contacts Boolean            @default(false)
+  created_at         DateTime           @default(now())
+  updated_at         DateTime           @updatedAt
+
+  stage      LeadPipelineStage? @relation(fields: [stage_id], references: [id], onDelete: SetNull)
+  activities LeadActivity[]
+
+  // Scoped to the workspace: two tenants scraping the same city must each get
+  // their own copy of a place, not fight over one shared row.
+  @@unique([workspace_id, google_place_id])
+  @@index([workspace_id])
+  @@index([workspace_id, phone])
+  @@index([workspace_id, stage_id, board_position], map: "leads_board_idx")
+  @@index([workspace_id, score_band])
+  @@index([workspace_id, next_follow_up_at])
+  @@map("leads")
+}
+
+/// Kanban column. Per-workspace rows rather than an enum so a tenant can model
+/// their own sales process; `is_won`/`is_lost` are two flags rather than one
+/// enum so a tenant can have several terminal stages.
+model LeadPipelineStage {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int
+  name         String   @db.VarChar(128)
+  color        String   @default("neutral") @db.VarChar(32)
+  position     Int      @default(0)
+  is_won       Boolean  @default(false)
+  is_lost      Boolean  @default(false)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  leads Lead[]
+
+  @@index([workspace_id])
+  @@index([workspace_id, position])
+  @@map("lead_pipeline_stages")
+}
+
+/// Per-workspace qualification tuning. A workspace with no row scores on the
+/// defaults in the scorer, so scoring works before anyone opens the settings.
+model LeadScoringConfig {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int      @unique
+  weights      Json?
+  thresholds   Json?
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@map("lead_scoring_configs")
+}
+
+/// Follow-up history: one row per thing that happened to a lead, whether the
+/// system did it (stage moved, qualified) or a person did it (rang them, left a
+/// note). Distinct from AuditLog, which is the admin-facing trail.
+model LeadActivity {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int
+  lead_id      Int
+  /// Null for system-generated entries (a queued scrape has no acting user).
+  user_id      Int?
+  type         String   @db.VarChar(32)
+  body         String?  @db.Text
+  meta         Json?
+  occurred_at  DateTime
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  lead Lead  @relation(fields: [lead_id], references: [id], onDelete: Cascade)
+  user User? @relation("LeadActivityUser", fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([lead_id, occurred_at])
+  @@index([workspace_id, occurred_at])
+  @@map("lead_activities")
+}
+
+model LeadScrapeJob {
+  id            Int              @id @default(autoincrement())
+  workspace_id  Int
+  keyword       String           @db.VarChar(256)
+  location      String           @db.VarChar(256)
+  radius_meters Int              @default(5000)
+  status        LeadScrapeStatus @default(pending)
+  leads_found   Int              @default(0)
+  error         String?          @db.Text
+  started_at    DateTime?
+  completed_at  DateTime?
+  created_at    DateTime         @default(now())
+  updated_at    DateTime         @updatedAt
+
+  @@index([workspace_id])
+  @@index([workspace_id, status])
+  @@map("lead_scrape_jobs")
+}
+
+// ============================================================
+// ECOMMERCE
+// ============================================================
+
+model EcommerceStore {
+  id                  Int       @id @default(autoincrement())
+  uuid                String?   @unique @db.Char(36)
+  workspace_id        Int
+  platform            String    @db.VarChar(20)
+  name                String?   @db.VarChar(255)
+  domain              String    @db.VarChar(255)
+  credentials         String?   @db.Text
+  status              String    @default("pending") @db.VarChar(20)
+  external_meta       Json?
+  webhook_secret      String?   @db.VarChar(64)
+  last_tested_at      DateTime?
+  last_test_status    String    @default("untested") @db.VarChar(20)
+  last_test_message   String?   @db.VarChar(512)
+  customers_synced_at DateTime?
+  orders_synced_at    DateTime?
+  products_synced_at  DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  orders   EcommerceOrder[]
+  products EcommerceProduct[]
+  carts    EcommerceCart[]
+
+  @@unique([workspace_id, platform, domain])
+  @@index([workspace_id])
+  @@map("ecommerce_stores")
+}
+
+model EcommerceOrder {
+  id                 Int            @id @default(autoincrement())
+  workspace_id       Int
+  store_id           Int
+  contact_id         Int?
+  external_order_id  String         @db.VarChar(255)
+  platform           String         @db.VarChar(20)
+  number             String?        @db.VarChar(255)
+  status             String?        @db.VarChar(40)
+  financial_status   String?        @db.VarChar(40)
+  fulfillment_status String?        @db.VarChar(40)
+  currency           String?        @db.VarChar(8)
+  total              Decimal        @default(0.00) @db.Decimal(12, 2)
+  line_items         Json?
+  tracking_url       String?        @db.VarChar(512)
+  tracking_number    String?        @db.VarChar(255)
+  placed_at          DateTime?
+  raw                Json?
+  created_at         DateTime       @default(now())
+  updated_at         DateTime       @updatedAt
+  store              EcommerceStore @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, external_order_id])
+  @@index([workspace_id, contact_id, placed_at])
+  @@index([workspace_id, placed_at])
+  @@index([workspace_id, store_id])
+  @@map("ecommerce_orders")
+}
+
+model EcommerceProduct {
+  id                 Int            @id @default(autoincrement())
+  workspace_id       Int
+  store_id           Int
+  external_id        String         @db.VarChar(255)
+  platform           String         @db.VarChar(20)
+  name               String         @db.VarChar(255)
+  sku                String?        @db.VarChar(255)
+  price              Decimal        @default(0.00) @db.Decimal(12, 2)
+  inventory_quantity Int?
+  status             String?        @db.VarChar(40)
+  image_url          String?        @db.VarChar(1024)
+  raw                Json?
+  /// Stamped on every upsert so a completed sync can prune rows the store no
+  /// longer returns.
+  last_seen_at       DateTime?
+  created_at         DateTime       @default(now())
+  updated_at         DateTime       @updatedAt
+  store              EcommerceStore @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, external_id])
+  @@index([store_id, last_seen_at])
+  @@index([workspace_id, sku])
+  @@index([workspace_id, store_id])
+  @@map("ecommerce_products")
+}
+
+model EcommerceCart {
+  id                    Int            @id @default(autoincrement())
+  workspace_id          Int
+  store_id              Int
+  contact_id            Int?
+  external_id           String         @db.VarChar(255)
+  total                 Decimal        @default(0.00) @db.Decimal(12, 2)
+  currency              String?        @db.VarChar(8)
+  line_items            Json?
+  recovery_url          String?        @db.VarChar(1024)
+  abandoned_at          DateTime?
+  recovered_at          DateTime?
+  recovery_triggered_at DateTime?
+  created_at            DateTime       @default(now())
+  updated_at            DateTime       @updatedAt
+  store                 EcommerceStore @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, external_id])
+  @@index([workspace_id, contact_id])
+  @@map("ecommerce_carts")
+}
+
+// ============================================================
+// INTEGRATIONS
+// ============================================================
+
+model IntegrationConfig {
+  id                  Int                       @id @default(autoincrement())
+  provider            String                    @db.VarChar(64)
+  label               String                    @db.VarChar(128)
+  mode                IntegrationMode           @default(live)
+  enabled             Boolean                   @default(false)
+  is_default          Boolean                   @default(false)
+  credentials         String?                   @db.Text
+  webhook_secret      String?                   @db.Text
+  meta_json           Json?
+  updated_by_admin_id Int?
+  last_tested_at      DateTime?
+  last_test_status    IntegrationLastTestStatus @default(untested)
+  last_test_message   String?                   @db.VarChar(512)
+  created_at          DateTime                  @default(now())
+  updated_at          DateTime                  @updatedAt
+
+  @@unique([provider, mode])
+  @@map("integration_configs")
+}
+
+model IntegrationAuditLog {
+  id                    Int                    @id @default(autoincrement())
+  admin_user_id         Int?
+  integration_config_id Int?
+  provider              String?                @db.VarChar(64)
+  action                IntegrationAuditAction
+  diff_json             Json?
+  ip                    String?                @db.VarChar(45)
+  user_agent            String?                @db.VarChar(512)
+  created_at            DateTime               @default(now())
+
+  @@map("integration_audit_logs")
+}
+
+// ============================================================
+// CORE / UTILITIES
+// ============================================================
+
+model Media {
+  id            Int      @id @default(autoincrement())
+  mediable_type String?  @db.VarChar(255)
+  mediable_id   Int?
+  disk          String   @default("public") @db.VarChar(32)
+  path          String   @db.VarChar(255)
+  filename      String   @db.VarChar(255)
+  mime_type     String   @db.VarChar(255)
+  size_bytes    Int
+  collection    String   @default("default") @db.VarChar(64)
+  meta          Json?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@index([mediable_type, mediable_id, collection])
+  @@index([mediable_type, mediable_id])
+  @@map("media")
+}
+
+model AuditLog {
+  id             Int      @id @default(autoincrement())
+  actor_admin_id Int?
+  user_id        Int?
+  client_id      Int?
+  action         String   @db.VarChar(64)
+  auditable_type String?  @db.VarChar(128)
+  auditable_id   Int?
+  old_values     Json?
+  new_values     Json?
+  meta           Json?
+  ip             String?  @db.VarChar(45)
+  user_agent     String?  @db.Text
+  url            String?  @db.VarChar(512)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+  user           User?    @relation(fields: [user_id], references: [id])
+
+  @@index([actor_admin_id])
+  @@index([auditable_type, auditable_id])
+  @@index([client_id])
+  @@index([user_id, created_at])
+  @@map("audit_logs")
+}
+
+model WebhookEndpoint {
+  id          Int               @id @default(autoincrement())
+  user_id     Int
+  url         String            @db.VarChar(255)
+  secret      String            @db.VarChar(64)
+  events      Json?
+  enabled     Boolean           @default(true)
+  description String?           @db.VarChar(255)
+  created_at  DateTime          @default(now())
+  updated_at  DateTime          @updatedAt
+  user        User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  deliveries  WebhookDelivery[]
+
+  @@index([user_id])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id                  Int             @id @default(autoincrement())
+  webhook_endpoint_id Int
+  event               String          @db.VarChar(255)
+  payload             Json
+  response_status     Int?
+  response_body       String?         @db.Text
+  attempts            Int             @default(0)
+  delivered_at        DateTime?
+  next_retry_at       DateTime?
+  created_at          DateTime        @default(now())
+  updated_at          DateTime        @updatedAt
+  endpoint            WebhookEndpoint @relation(fields: [webhook_endpoint_id], references: [id], onDelete: Cascade)
+
+  @@index([webhook_endpoint_id, next_retry_at])
+  @@map("webhook_deliveries")
+}
+
+model InboundWebhookEvent {
+  id          Int      @id @default(autoincrement())
+  provider    String   @db.VarChar(32)
+  event_id    String   @db.VarChar(128)
+  received_at DateTime
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@unique([provider, event_id])
+  @@index([received_at])
+  @@map("inbound_webhook_events")
+}
+
+model SupportTicket {
+  id         Int            @id @default(autoincrement())
+  user_id    Int?
+  name       String         @db.VarChar(255)
+  email      String         @db.VarChar(255)
+  subject    String         @db.VarChar(255)
+  message    String         @db.LongText
+  status     String         @default("open") @db.VarChar(32)
+  priority   String         @default("normal") @db.VarChar(16)
+  created_at DateTime       @default(now())
+  updated_at DateTime       @updatedAt
+  user       User?          @relation(fields: [user_id], references: [id])
+  replies    SupportReply[]
+
+  @@index([status, created_at])
+  @@index([user_id])
+  @@map("support_tickets")
+}
+
+model SupportReply {
+  id          Int           @id @default(autoincrement())
+  ticket_id   Int
+  user_id     Int?
+  author_name String        @db.VarChar(255)
+  is_staff    Boolean       @default(false)
+  message     String        @db.LongText
+  created_at  DateTime      @default(now())
+  updated_at  DateTime      @updatedAt
+  ticket      SupportTicket @relation(fields: [ticket_id], references: [id], onDelete: Cascade)
+  user        User?         @relation(fields: [user_id], references: [id])
+
+  @@index([ticket_id])
+  @@index([user_id])
+  @@map("support_replies")
+}
+
+model ContactMessage {
+  id         Int      @id @default(autoincrement())
+  name       String   @db.VarChar(255)
+  email      String   @db.VarChar(255)
+  subject    String?  @db.VarChar(255)
+  message    String   @db.LongText
+  status     String   @default("new") @db.VarChar(16)
+  ip_address String?  @db.VarChar(45)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("contact_messages")
+}
+
+model CmsPage {
+  id               Int      @id @default(autoincrement())
+  slug             String   @unique @db.VarChar(255)
+  title            String   @db.VarChar(255)
+  content          String?  @db.LongText
+  meta_title       String?  @db.VarChar(255)
+  meta_description String?  @db.VarChar(255)
+  published        Boolean  @default(true)
+  layout           String   @default("marketing") @db.VarChar(32)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  @@map("cms_pages")
+}
+
+model SystemSetting {
+  id         Int      @id @default(autoincrement())
+  key        String   @unique @db.VarChar(128)
+  value      String?  @db.Text
+  is_secret  Boolean  @default(false)
+  group      String?  @db.VarChar(64)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model Translation {
+  id          Int      @id @default(autoincrement())
+  group       String   @default("app") @db.VarChar(64)
+  key         String   @db.VarChar(255)
+  locale_code String   @db.VarChar(10)
+  value       String?  @db.LongText
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@unique([group, key, locale_code])
+  @@index([key])
+  @@index([locale_code])
+  @@map("translations")
+}
+
+model Locale {
+  code        String   @id @db.VarChar(10)
+  name        String   @db.VarChar(255)
+  native_name String?  @db.VarChar(255)
+  flag        String?  @db.VarChar(20)
+  enabled     Boolean  @default(true)
+  is_default  Boolean  @default(false)
+  is_rtl      Boolean  @default(false)
+  sort_order  Int      @default(0)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@map("locales")
+}
+
+model Template {
+  id         Int      @id @default(autoincrement())
+  name       String   @db.VarChar(255)
+  slug       String   @unique @db.VarChar(128)
+  subject    String?  @db.VarChar(255)
+  type       String   @default("email") @db.VarChar(32)
+  content    String?  @db.Text
+  meta       Json?
+  enabled    Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("templates")
+}
+
+// ============================================================
+// WhatsApp QR (Baileys) — session state + number verification
+// ============================================================
+
+/// One Baileys multi-device session, 1:1 with a ChannelAccount of
+/// channel = whatsapp_qr. Only the gateway process writes the connection
+/// columns; the web process reads them and writes consent / pacing.
+model WhatsappQrSession {
+  id                 Int    @id @default(autoincrement())
+  workspace_id       Int
+  channel_account_id Int    @unique
+  /// connecting | qr_pending | pairing_pending | open | closed | logged_out | banned | error
+  status             String @default("closed") @db.VarChar(24)
+
+  /// Raw Baileys QR payload (<300 chars), rendered to an image client-side.
+  /// Never broadcast as a data URL — it is a live credential and would eat
+  /// most of Pusher's 10KB message budget. Cleared once the socket opens.
+  qr            String?   @db.Text
+  qr_expires_at DateTime?
+  qr_attempts   Int       @default(0)
+  pairing_phone String?   @db.VarChar(20)
+  pairing_code  String?   @db.VarChar(16)
+
+  /// Encrypted Baileys `creds`, serialized with BufferJSON — NOT encryptJson,
+  /// which turns Buffers into {"type":"Buffer"} objects and silently breaks
+  /// decryption. See src/gateway/codec.ts.
+  creds_enc String? @db.MediumText
+
+  /// Linked-device identity, filled on connection open.
+  wa_jid      String? @db.VarChar(64)
+  wa_lid      String? @db.VarChar(64)
+  phone_e164  String? @db.VarChar(20)
+  push_name   String? @db.VarChar(128)
+  platform    String? @db.VarChar(32)
+  device_json Json?
+
+  connected_at      DateTime?
+  last_seen_at      DateTime?
+  disconnect_reason String?   @db.VarChar(64)
+  last_error        String?   @db.Text
+
+  /// Risk acknowledgement — connect is refused until this is set.
+  consented_at DateTime?
+  consented_by Int?
+
+  /// Anti-ban pacing policy: daily cap, warmup, delay bounds, quiet hours,
+  /// typing simulation, verification allowance.
+  pacing_json Json?
+
+  /// Heartbeat from the gateway process that currently owns this session.
+  /// A stale owner_seen_at means the gateway is down, not that the number is.
+  owner_id      String?   @db.VarChar(64)
+  owner_seen_at DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  authKeys WhatsappQrAuthKey[]
+
+  @@index([workspace_id])
+  @@index([status])
+  @@map("whatsapp_qr_sessions")
+}
+
+/// Signal protocol key/value store backing the Baileys auth state. Read on the
+/// per-message hot path, so the gateway fronts it with an in-memory cache —
+/// safe only because one gateway owns a session at a time.
+model WhatsappQrAuthKey {
+  id         Int      @id @default(autoincrement())
+  session_id Int
+  /// pre-key | session | sender-key | app-state-sync-key | app-state-sync-version | sender-key-memory
+  key_type   String   @db.VarChar(40)
+  key_id     String   @db.VarChar(191)
+  value_enc  String   @db.MediumText
+  updated_at DateTime @updatedAt
+
+  session WhatsappQrSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+
+  @@unique([session_id, key_type, key_id])
+  @@index([session_id, key_type])
+  @@map("whatsapp_qr_auth_keys")
+}
+
+/// One bulk "are these numbers on WhatsApp?" run.
+model WhatsappNumberCheckBatch {
+  id                 Int     @id @default(autoincrement())
+  uuid               String  @unique @db.Char(36)
+  workspace_id       Int
+  channel_account_id Int?
+  /// contacts | segment | tag | csv | manual
+  source             String  @db.VarChar(16)
+  source_ref         String? @db.VarChar(191)
+  /// queued | running | completed | failed | cancelled
+  status             String  @default("queued") @db.VarChar(16)
+
+  total         Int     @default(0)
+  processed     Int     @default(0)
+  valid_count   Int     @default(0)
+  invalid_count Int     @default(0)
+  skipped_count Int     @default(0)
+  error         String? @db.Text
+
+  created_by  Int?
+  started_at  DateTime?
+  finished_at DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  results WhatsappNumberCheck[]
+
+  @@index([workspace_id, created_at])
+  @@map("whatsapp_number_check_batches")
+}
+
+/// Point-in-time verification result for one E.164 number in one workspace.
+/// Keyed on the number rather than a contact, so CSV lists and Lead rows can be
+/// screened without creating contacts for numbers nobody wants in the CRM.
+model WhatsappNumberCheck {
+  id           Int      @id @default(autoincrement())
+  workspace_id Int
+  batch_id     Int?
+  phone_e164   String   @db.VarChar(20)
+  /// valid | invalid | unknown (unknown = queued, not yet checked)
+  result       String   @default("unknown") @db.VarChar(16)
+  /// WhatsApp's canonical jid for this number — frequently NOT the input.
+  wa_jid       String?  @db.VarChar(64)
+  business     Boolean  @default(false)
+  contact_id   Int?
+  lead_id      Int?
+  checked_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  batch WhatsappNumberCheckBatch? @relation(fields: [batch_id], references: [id], onDelete: SetNull)
+
+  @@unique([workspace_id, phone_e164])
+  @@index([workspace_id, result])
+  @@index([batch_id])
+  @@map("whatsapp_number_checks")
+}
+
+model SmtpConfiguration {
+  id         Int      @id @default(autoincrement())
+  host       String   @db.VarChar(255)
+  port       Int      @default(587)
+  username   String   @db.VarChar(255)
+  password   String   @db.Text
+  encryption String   @default("tls") @db.VarChar(16)
+  from_email String   @db.VarChar(255)
+  from_name  String   @db.VarChar(255)
+  is_active  Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("smtp_configurations")
+}

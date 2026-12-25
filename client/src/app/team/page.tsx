@@ -510,12 +510,24 @@ export default function UsersAndRolesPage() {
   const [activeTab, setActiveTab] = useState<'all' | 'active' | 'inactive' | 'roles'>('all');
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('tab') === 'roles') {
-        setActiveTab('roles');
+    const syncFromUrlOrEvent = (e?: Event) => {
+      if (e && 'detail' in e) {
+        const detail = (e as CustomEvent).detail;
+        setActiveTab(detail === 'roles' ? 'roles' : 'all');
+        return;
       }
-    }
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        setActiveTab(params.get('tab') === 'roles' ? 'roles' : 'all');
+      }
+    };
+    syncFromUrlOrEvent();
+    window.addEventListener('netsec-team-tab', syncFromUrlOrEvent);
+    window.addEventListener('popstate', syncFromUrlOrEvent);
+    return () => {
+      window.removeEventListener('netsec-team-tab', syncFromUrlOrEvent);
+      window.removeEventListener('popstate', syncFromUrlOrEvent);
+    };
   }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('All Departments');
@@ -1154,7 +1166,7 @@ export default function UsersAndRolesPage() {
         }
       />
 
-      <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1720px] w-full mx-auto font-sans">
+      <main className="p-4 sm:p-6 lg:p-8 space-y-6 w-full font-sans">
         {/* ======================================================== */}
         {/* VIEW 1: MAIN USERS & ROLES PAGE (PANEL 1) */}
         {/* ======================================================== */}
@@ -1214,52 +1226,43 @@ export default function UsersAndRolesPage() {
               </div>
             </div>
 
-            {/* Tabs */}
-            <div className="flex items-center gap-8 border-b border-slate-200 text-xs sm:text-sm font-semibold overflow-x-auto no-scrollbar">
-              <button
-                onClick={() => setActiveTab('all')}
-                className={`pb-3.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'all'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                All Users ({users.length})
-              </button>
+            {/* Tabs (shown on Users view only) */}
+            {activeTab !== 'roles' && (
+              <div className="flex items-center gap-8 border-b border-slate-200 text-xs sm:text-sm font-semibold overflow-x-auto no-scrollbar">
+                <button
+                  onClick={() => setActiveTab('all')}
+                  className={`pb-3.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'all'
+                      ? 'border-blue-600 text-blue-600'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  All Users ({users.length})
+                </button>
 
-              <button
-                onClick={() => setActiveTab('active')}
-                className={`pb-3.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'active'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Active ({users.filter((u) => u.status === 'Active').length})
-              </button>
+                <button
+                  onClick={() => setActiveTab('active')}
+                  className={`pb-3.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'active'
+                      ? 'border-blue-600 text-blue-600'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Active ({users.filter((u) => u.status === 'Active').length})
+                </button>
 
-              <button
-                onClick={() => setActiveTab('inactive')}
-                className={`pb-3.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'inactive'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Inactive ({users.filter((u) => u.status !== 'Active').length})
-              </button>
-
-              <button
-                onClick={() => setActiveTab('roles')}
-                className={`pb-3.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'roles'
-                    ? 'border-blue-600 text-blue-600 font-bold'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Role ({roles.length})
-              </button>
-            </div>
+                <button
+                  onClick={() => setActiveTab('inactive')}
+                  className={`pb-3.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'inactive'
+                      ? 'border-blue-600 text-blue-600'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Inactive ({users.filter((u) => u.status !== 'Active').length})
+                </button>
+              </div>
+            )}
 
             {/* TAB: ROLES & PERMISSIONS VIEW OR USERS VIEW */}
             {activeTab === 'roles' ? (

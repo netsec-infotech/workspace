@@ -532,15 +532,20 @@ export default function Header({
                       <ChevronRight className="w-4 h-4 text-[#6927da] stroke-[2] group-hover:translate-x-0.5 transition-transform" />
                     </Link>
 
-                    {/* 2. Account Settings */}
+                    {/* 2. Settings (Super Admin → /settings, Regular Users → /employee/settings) */}
                     <Link
-                      href="/settings"
+                      href={
+                        ['super admin', 'super administrator'].includes(String(currentUser?.role || '').trim().toLowerCase()) ||
+                        (Array.isArray(currentUser?.permissions) && currentUser.permissions.some((p: string) => String(p).toLowerCase() === 'all'))
+                          ? '/settings'
+                          : '/employee/settings'
+                      }
                       onClick={() => setShowProfileMenu(false)}
                       className="w-full flex items-center justify-between p-3 rounded-2xl text-slate-800 hover:bg-slate-50 transition-colors font-medium text-sm group cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
                         <Settings className="w-5 h-5 text-slate-800 stroke-[2]" />
-                        <span className="font-medium text-sm text-slate-800">Account Settings</span>
+                        <span className="font-medium text-sm text-slate-800">Settings</span>
                       </div>
                       <ChevronRight className="w-4 h-4 text-slate-400 stroke-[2] group-hover:translate-x-0.5 transition-transform" />
                     </Link>

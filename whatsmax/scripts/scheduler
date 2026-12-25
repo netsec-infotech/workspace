@@ -1,0 +1,16 @@
+#!/usr/bin/env node
+/**
+ * Cron entrypoint for the WhatsMax scheduler.
+ *
+ * The admin Cron setup page tells operators to add:
+ *
+ *   * * * * * cd /path/to/app && node scripts/scheduler >> /dev/null 2>&1
+ *
+ * Each invocation runs exactly one tick (heartbeat + every task whose cron
+ * expression matches this minute) and exits. For a supervised long-lived
+ * process use `npm run scheduler` instead.
+ *
+ * Deliberately extensionless + CommonJS so `node scripts/scheduler` works
+ * without PATH or package-manager assumptions.
+ */
+require("./_run").runTsEntrypoint("src/scheduler/run-once.ts", "scheduler")

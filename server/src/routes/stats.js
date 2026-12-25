@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, isAdmin, isSuperAdmin } = require('../middleware/auth');
 const logger = require('../lib/logger');
 
 function timeAgo(ts) {
@@ -13,8 +13,284 @@ function timeAgo(ts) {
   return `${Math.floor(diffSec / 86400)}d ago`;
 }
 
-// GET /api/stats - Live PostgreSQL Dashboard statistics
+function resolveDashboardRole(user) {
+  if (!user) return 'employee';
+  if (isSuperAdmin(user)) return 'super_admin';
+  const r = String(user.role || '').trim().toLowerCase();
+  if (r === 'admin' || r === 'administrator') return 'admin';
+  if (r.includes('hr')) return 'hr';
+  if (r.includes('team leader') || r.includes('team lead') || r === 'lead') return 'team_leader';
+  if (r.includes('manager')) return 'manager';
+  return 'employee';
+}
+
+async function safeQuery(sql, params = []) {
+  try {
+    const r = await db.query(sql, params);
+    return r.rows;
+  } catch (_) {
+    return [];
+  }
+}
+
+// GET /api/stats/role-dashboard — Strictly role-scoped, live PostgreSQL dashboard data
+router.get('/role-dashboard', authenticate, async (req, res) => {
+  try {
+    const roleKey = resolveDashboardRole(req.user);
+    const tenantId = Number(req.user.tenant_id || 1);
+    const uid = Number(req.user.id);
+    const uname = String(req.user.name || '').toLowerCase();
+    const uDept = req.user.department ? String(req.user.department).trim() : null;
+
+    // EMPLOYEE DASHBOARD — strictly own assigned work ONLY
+    if (roleKey === 'employee') {
+      const arrId = JSON.stringify([{ id: uid }]);
+      const arrName = JSON.stringify([{ name: req.user.name }]);
+      const myTasks = await safeQuery(
+        `SELECT t.id, t.task_code, t.title, t.project_name, t.priority, t.status, t.progress,
+                t.due_date, t.start_date, t.reviewer_name, t.latest_review_comment, t.actual_hours,
+                t.estimated_hours, t.checklist, t.created_at,
+                (SELECT COUNT(*)::int FROM tasks s WHERE s.parent_task_id = t.id AND NOT COALESCE(s.is_archived, FALSE)) AS subtask_count,
+                (SELECT COUNT(*)::int FROM tasks s WHERE s.parent_task_id = t.id AND NOT COALESCE(s.is_archived, FALSE) AND UPPER(s.status) = 'COMPLETED') AS subtask_completed_count
+         FROM tasks t
+         WHERE t.tenant_id = $1 AND NOT COALESCE(t.is_archived, FALSE) AND t.parent_task_id IS NULL
+           AND (
+             t.assignee_id = $2
+             OR LOWER(COALESCE(t.assignee_name, '')) = $3
+             OR COALESCE(t.assignees, '[]'::jsonb) @> $4::jsonb
+             OR COALESCE(t.assignees, '[]'::jsonb) @> $5::jsonb
+             OR EXISTS (SELECT 1 FROM tasks st WHERE st.parent_task_id = t.id AND st.assignee_id = $2)
+             OR EXISTS (SELECT 1 FROM task_checklist_items ci WHERE ci.task_id = t.id AND ci.assignee_id = $2)
+           )
+         ORDER BY t.updated_at DESC NULLS LAST, t.id DESC`,
+        [tenantId, uid, uname, arrId, arrName]
+      );
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const countStatus = (list, fn) => list.filter(fn).length;
+      const myStats = {
+        total: myTasks.length,
+        todo: countStatus(myTasks, (t) => ['TO DO', 'OPEN'].includes(String(t.status || '').toUpperCase())),
+        inProgress: countStatus(myTasks, (t) => String(t.status || '').toUpperCase() === 'IN PROGRESS'),
+        inReview: countStatus(myTasks, (t) => ['IN REVIEW', 'UNDER REVIEW'].includes(String(t.status || '').toUpperCase())),
+        changesRequested: countStatus(myTasks, (t) => String(t.status || '').toUpperCase() === 'CHANGES REQUESTED'),
+        completed: countStatus(myTasks, (t) => String(t.status || '').toUpperCase() === 'COMPLETED'),
+        overdue: countStatus(myTasks, (t) => {
+          const s = String(t.status || '').toUpperCase();
+          return s !== 'COMPLETED' && s !== 'CANCELLED' && t.due_date && String(t.due_date).slice(0, 10) < todayStr;
+        }),
+      };
+
+      const avgProgress = myTasks.length > 0
+        ? Math.round(myTasks.reduce((a, t) => a + Number(t.progress || 0), 0) / myTasks.length)
+        : 0;
+      const subTotal = myTasks.reduce((a, t) => a + Number(t.subtask_count || 0), 0);
+      const subDone = myTasks.reduce((a, t) => a + Number(t.subtask_completed_count || 0), 0);
+      const chkRows = await safeQuery(
+        `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE is_completed = TRUE)::int AS done
+         FROM task_checklist_items WHERE tenant_id = $1 AND assignee_id = $2`,
+        [tenantId, uid]
+      );
+      const chkTotal = chkRows[0]?.total || 0;
+      const chkDone = chkRows[0]?.done || 0;
+      const loggedHours = myTasks.reduce((a, t) => a + Number(t.actual_hours || 0), 0);
+      const estHours = myTasks.reduce((a, t) => a + Number(t.estimated_hours || 0), 0);
+
+      const notifications = await safeQuery(
+        `SELECT id, category, title, message, link, is_read, created_at
+         FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 8`,
+        [uid]
+      );
+
+      return res.json({
+        dashboardRole: 'employee',
+        user: { id: uid, name: req.user.name, role: req.user.role, department: uDept },
+        myStats,
+        progress: {
+          taskCompletionPct: myStats.total > 0 ? Math.round((myStats.completed / myStats.total) * 100) : 0,
+          avgProgress,
+          subtaskTotal: subTotal,
+          subtaskDone: subDone,
+          subtaskPct: subTotal > 0 ? Math.round((subDone / subTotal) * 100) : 0,
+          checklistTotal: chkTotal,
+          checklistDone: chkDone,
+          checklistPct: chkTotal > 0 ? Math.round((chkDone / chkTotal) * 100) : 0,
+          loggedHours,
+          estimatedHours: estHours,
+        },
+        recentTasks: myTasks.slice(0, 6),
+        todayTasks: myTasks.filter((t) => t.due_date && String(t.due_date).slice(0, 10) === todayStr).slice(0, 5),
+        upcomingDeadlines: myTasks
+          .filter((t) => t.due_date && String(t.due_date).slice(0, 10) >= todayStr && String(t.status || '').toUpperCase() !== 'COMPLETED')
+          .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
+          .slice(0, 5),
+        attentionTasks: myTasks.filter((t) => {
+          const s = String(t.status || '').toUpperCase();
+          return s === 'CHANGES REQUESTED' || (s !== 'COMPLETED' && t.due_date && String(t.due_date).slice(0, 10) < todayStr);
+        }).slice(0, 5),
+        notifications,
+      });
+    }
+
+    // Shared real DB aggregates for Super Admin, Admin, Manager, HR, Team Leader
+    const [allUsers, allProjects, allTasks, deptRows, activityRows] = await Promise.all([
+      safeQuery('SELECT id, name, department, role, status, created_at FROM users'),
+      safeQuery('SELECT id, title, client_name, status, progress, due_date, created_at FROM projects ORDER BY id DESC'),
+      safeQuery(
+        `SELECT id, task_code, title, project_name, status, priority, progress, department,
+                assignee_id, assignee_name, reviewer_id, reviewer_name, due_date, submitted_at, approved_at
+         FROM tasks WHERE tenant_id = $1 AND NOT COALESCE(is_archived, FALSE) AND parent_task_id IS NULL
+         ORDER BY updated_at DESC NULLS LAST, id DESC`,
+        [tenantId]
+      ),
+      safeQuery(
+        `SELECT COALESCE(NULLIF(department, ''), 'Unassigned') AS department,
+                COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE LOWER(COALESCE(status, 'Active')) <> 'inactive')::int AS active
+         FROM users GROUP BY 1 ORDER BY total DESC`
+      ),
+      safeQuery(
+        `SELECT id, actor_name, action, entity_type, created_at
+         FROM audit_logs ORDER BY created_at DESC LIMIT 8`
+      ),
+    ]);
+
+    // Scope users & tasks for Manager / Team Leader by department when set
+    const isScopedLead = (roleKey === 'manager' || roleKey === 'team_leader') && uDept;
+    const scopedUsers = isScopedLead
+      ? allUsers.filter((u) => String(u.department || '').toLowerCase() === uDept.toLowerCase())
+      : allUsers;
+    const scopedTasks = isScopedLead
+      ? allTasks.filter((t) =>
+          String(t.department || '').toLowerCase() === uDept.toLowerCase() ||
+          Number(t.reviewer_id) === uid ||
+          Number(t.assignee_id) === uid
+        )
+      : allTasks;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const taskOverview = {
+      total: scopedTasks.length,
+      todo: scopedTasks.filter((t) => ['TO DO', 'OPEN'].includes(String(t.status || '').toUpperCase())).length,
+      inProgress: scopedTasks.filter((t) => String(t.status || '').toUpperCase() === 'IN PROGRESS').length,
+      inReview: scopedTasks.filter((t) => ['IN REVIEW', 'UNDER REVIEW'].includes(String(t.status || '').toUpperCase())).length,
+      changesRequested: scopedTasks.filter((t) => String(t.status || '').toUpperCase() === 'CHANGES REQUESTED').length,
+      completed: scopedTasks.filter((t) => String(t.status || '').toUpperCase() === 'COMPLETED').length,
+      overdue: scopedTasks.filter((t) => {
+        const s = String(t.status || '').toUpperCase();
+        return s !== 'COMPLETED' && s !== 'CANCELLED' && t.due_date && String(t.due_date).slice(0, 10) < todayStr;
+      }).length,
+    };
+
+    const projectOverview = {
+      total: allProjects.length,
+      active: allProjects.filter((p) => !['completed', 'canceled', 'cancelled'].includes(String(p.status || '').toLowerCase())).length,
+      completed: allProjects.filter((p) => String(p.status || '').toLowerCase() === 'completed').length,
+      delayed: allProjects.filter((p) =>
+        String(p.status || '').toLowerCase() !== 'completed' && p.due_date && String(p.due_date).slice(0, 10) < todayStr
+      ).length,
+      avgProgress: allProjects.length > 0
+        ? Math.round(allProjects.reduce((a, p) => a + Number(p.progress || 0), 0) / allProjects.length)
+        : 0,
+      recent: allProjects.slice(0, 5),
+    };
+
+    const activeEmpCount = scopedUsers.filter((u) => String(u.status || '').toLowerCase() !== 'inactive').length;
+    const workloadMap = new Map();
+    for (const t of scopedTasks) {
+      const name = t.assignee_name || 'Unassigned';
+      if (!workloadMap.has(name)) workloadMap.set(name, { name, total: 0, completed: 0, active: 0 });
+      const w = workloadMap.get(name);
+      w.total += 1;
+      if (String(t.status || '').toUpperCase() === 'COMPLETED') w.completed += 1;
+      else w.active += 1;
+    }
+    const employeeWorkload = Array.from(workloadMap.values()).sort((a, b) => b.active - a.active).slice(0, 6);
+
+    const basePayload = {
+      dashboardRole: roleKey,
+      user: { id: uid, name: req.user.name, role: req.user.role, department: uDept },
+      organization: {
+        totalEmployees: scopedUsers.length,
+        activeEmployees: activeEmpCount,
+        inactiveEmployees: Math.max(0, scopedUsers.length - activeEmpCount),
+        totalDepartments: deptRows.length,
+      },
+      taskOverview,
+      projectOverview,
+      departments: deptRows,
+      employeeWorkload,
+      pendingReviews: scopedTasks
+        .filter((t) => ['IN REVIEW', 'UNDER REVIEW'].includes(String(t.status || '').toUpperCase()))
+        .slice(0, 6),
+      recentActivities: activityRows.map((a) => ({
+        id: a.id,
+        title: `${a.actor_name || 'System'} — ${String(a.action || '').replace(/_/g, ' ').toLowerCase()} (${a.entity_type || 'system'})`,
+        time: timeAgo(a.created_at),
+      })),
+    };
+
+    // Super Admin ONLY: Finance & Sales/CRM aggregates
+    if (roleKey === 'super_admin') {
+      const [payments, expenses, invoices, leads] = await Promise.all([
+        safeQuery('SELECT amount, status FROM payments'),
+        safeQuery('SELECT amount, status FROM expenses'),
+        safeQuery("SELECT amount, status FROM invoices WHERE COALESCE(doc_type, 'invoice') = 'invoice'"),
+        safeQuery('SELECT status, value FROM crm_leads'),
+      ]);
+      const revenue = payments
+        .filter((p) => ['success', 'cleared'].includes(String(p.status || '').toLowerCase()))
+        .reduce((s, p) => s + Number(p.amount || 0), 0);
+      const pendingPayments = payments
+        .filter((p) => String(p.status || '').toLowerCase() === 'pending')
+        .reduce((s, p) => s + Number(p.amount || 0), 0);
+      const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+      const outstandingInvoices = invoices
+        .filter((i) => !['paid', 'cancelled'].includes(String(i.status || '').toLowerCase()))
+        .reduce((s, i) => s + Number(i.amount || 0), 0);
+
+      basePayload.finance = {
+        totalRevenue: revenue,
+        totalExpenses,
+        pendingPayments,
+        outstandingInvoices,
+      };
+      basePayload.sales = {
+        totalLeads: leads.length,
+        activeDeals: leads.filter((l) => !['won', 'lost', 'converted'].includes(String(l.status || '').toLowerCase())).length,
+        convertedLeads: leads.filter((l) => ['won', 'converted'].includes(String(l.status || '').toLowerCase())).length,
+        pipelineValue: leads.reduce((s, l) => s + Number(l.value || 0), 0),
+      };
+    }
+
+    // HR: attendance & leaves summaries
+    if (roleKey === 'hr' || roleKey === 'super_admin') {
+      const [leaves, attendance, empJoiners] = await Promise.all([
+        safeQuery('SELECT status FROM leave_requests'),
+        safeQuery('SELECT status FROM attendance WHERE date = CURRENT_DATE'),
+        safeQuery("SELECT COUNT(*)::int AS cnt FROM employees WHERE joining_date >= CURRENT_DATE - INTERVAL '30 days'"),
+      ]);
+      basePayload.hr = {
+        newJoiners: empJoiners[0]?.cnt || 0,
+        pendingLeaves: leaves.filter((l) => String(l.status || '').toLowerCase() === 'pending').length,
+        approvedLeaves: leaves.filter((l) => String(l.status || '').toLowerCase() === 'approved').length,
+        presentToday: attendance.filter((a) => ['present', 'late'].includes(String(a.status || '').toLowerCase())).length,
+        totalAttendanceToday: attendance.length,
+      };
+    }
+
+    res.json(basePayload);
+  } catch (err) {
+    logger.error('Error in GET /api/stats/role-dashboard', { error: err.message });
+    res.status(500).json({ error: 'Failed to load role dashboard' });
+  }
+});
+
+// GET /api/stats - Live PostgreSQL Dashboard statistics (admin/manager only)
 router.get('/', authenticate, async (req, res) => {
+  if (!isAdmin(req.user)) {
+    return res.status(403).json({ error: 'Access denied. Use /api/stats/role-dashboard for your personal dashboard.' });
+  }
   try {
     const [
       projectsRes,

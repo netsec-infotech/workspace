@@ -91,13 +91,29 @@ async function loadUserFromToken(token) {
   if (typeof user.permissions === 'string') {
     try { user.permissions = JSON.parse(user.permissions); } catch (_) {}
   }
-  if (!user.permissions || (Array.isArray(user.permissions) && user.permissions.length === 0)) {
-    const roleRes = await db.query(
-      'SELECT permissions FROM roles WHERE LOWER(name) = LOWER($1)',
-      [user.role]
-    );
-    if (roleRes.rows.length > 0 && roleRes.rows[0].permissions) {
-      user.permissions = roleRes.rows[0].permissions;
+
+  // Always check live role status so deactivating a role immediately revokes access
+  const roleRes = await db.query(
+    'SELECT status, permissions FROM roles WHERE LOWER(name) = LOWER($1) LIMIT 1',
+    [user.role]
+  );
+  const roleRow = roleRes.rows[0];
+  const roleLower = String(user.role || '').trim().toLowerCase();
+  const isProtectedSuperAdmin = roleLower === 'super admin' || roleLower === 'super administrator';
+
+  if (roleRow && String(roleRow.status || 'Active').toLowerCase() === 'inactive' && !isProtectedSuperAdmin) {
+    user.permissions = {};
+    user.role_inactive = true;
+    return user;
+  }
+
+  if (
+    !user.permissions ||
+    (Array.isArray(user.permissions) && user.permissions.length === 0) ||
+    (typeof user.permissions === 'object' && !Array.isArray(user.permissions) && Object.keys(user.permissions).length === 0)
+  ) {
+    if (roleRow && roleRow.permissions) {
+      user.permissions = roleRow.permissions;
     }
   }
   return user;

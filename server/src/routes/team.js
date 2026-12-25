@@ -3,7 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const db = require('../db');
-const { requireAdmin, isSuperAdmin } = require('../middleware/auth');
+const { requireAdmin, requireSuperAdmin, isSuperAdmin } = require('../middleware/auth');
 
 // GET /api/team
 router.get('/', async (req, res) => {
@@ -195,8 +195,8 @@ router.post('/', requireAdmin, async (req, res) => {
   }
 });
 
-// PUT /api/team/:id
-router.put('/:id', requireAdmin, async (req, res) => {
+// PUT /api/team/:id — restricted to Super Admin for profile details
+router.put('/:id', requireSuperAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const {

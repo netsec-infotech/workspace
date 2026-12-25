@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { NAVIGATION_REGISTRY } from '@/config/navigationRegistry';
+import RoleSidebar from '@/components/RoleSidebar';
 import {
   LayoutGrid,
   Layers,
@@ -65,6 +67,32 @@ export default function Sidebar() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [activeTeamTab, setActiveTeamTab] = useState<string>('users');
+  const [activeOrgTab, setActiveOrgTab] = useState<string>('employee-tree');
+
+  useEffect(() => {
+    const syncTab = () => {
+      if (typeof window !== 'undefined') {
+        const q = new URLSearchParams(window.location.search);
+        setActiveTeamTab(q.get('tab') === 'roles' ? 'roles' : 'users');
+        setActiveOrgTab(q.get('tab') || 'employee-tree');
+      }
+    };
+    const handleOrgEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (typeof detail === 'string') setActiveOrgTab(detail);
+      else syncTab();
+    };
+    syncTab();
+    window.addEventListener('popstate', syncTab);
+    window.addEventListener('netsec-team-tab', syncTab);
+    window.addEventListener('netsec-org-tab', handleOrgEvent);
+    return () => {
+      window.removeEventListener('popstate', syncTab);
+      window.removeEventListener('netsec-team-tab', syncTab);
+      window.removeEventListener('netsec-org-tab', handleOrgEvent);
+    };
+  }, [pathname]);
 
   // Sync user state from localStorage and listen to auth changes
   useEffect(() => {
@@ -125,165 +153,19 @@ export default function Sidebar() {
     router.push('/login');
   };
 
-  // Master Menu Hierarchy
-  const masterMenuItems: MenuItem[] = [
-    {
-      name: 'Dashboard',
-      href: '/',
-      icon: LayoutGrid,
-      permissionKey: 'dashboard',
-    },
-    {
-      name: 'Services',
-      href: '/services',
-      icon: Layers,
-      permissionKey: 'services',
-    },
-    {
-      name: 'Clients',
-      href: '/clients',
-      icon: Users,
-      permissionKey: 'clients',
-    },
-    {
-      name: 'Projects',
-      href: '/projects',
-      icon: FolderKanban,
-      permissionKey: 'projects',
-    },
-    {
-      name: 'Tasks',
-      icon: CheckSquare,
-      permissionKey: 'tasks',
-      subItems: [
-        { name: 'Task Overview', href: '/tasks?view=overview', icon: LayoutGrid, permissionKey: 'tasks' },
-        { name: 'My Tasks', href: '/tasks?scope=mine&view=list', icon: CheckCircle2, permissionKey: 'my_tasks' },
-        { name: 'All Tasks', href: '/tasks?scope=all&view=list', icon: CheckSquare, permissionKey: 'tasks' },
-        { name: 'Board View', href: '/tasks?view=board', icon: FolderKanban, permissionKey: 'tasks' },
-        { name: 'Calendar View', href: '/tasks?view=calendar', icon: Calendar, permissionKey: 'tasks' },
-        { name: 'Timeline / Gantt', href: '/tasks?view=timeline', icon: Clock, permissionKey: 'tasks' },
-        { name: 'Workload View', href: '/tasks?view=workload', icon: Users2, permissionKey: 'tasks' },
-        { name: 'Backlog', href: '/tasks?view=backlog', icon: Layers, permissionKey: 'tasks' },
-        { name: 'Recurring Tasks', href: '/tasks?view=recurring', icon: Repeat, permissionKey: 'tasks' },
-        { name: 'Task Templates', href: '/tasks?view=templates', icon: FileText, permissionKey: 'tasks' },
-        { name: 'Task Reports', href: '/tasks?view=reports', icon: BarChart3, permissionKey: 'tasks' },
-        { name: 'Task Settings', href: '/tasks?view=settings', icon: Sliders, permissionKey: 'tasks' },
-      ],
-    },
-    {
-      name: 'CRM & Leads',
-      icon: TrendingUp,
-      permissionKey: 'clients',
-      subItems: [
-        { name: 'CRM Dashboard', href: '/crm', icon: LayoutGrid, permissionKey: 'clients' },
-        { name: 'Lead Pipeline', href: '/crm/pipeline', icon: FolderKanban, permissionKey: 'clients' },
-        { name: 'Lead Database', href: '/crm/leads', icon: Users, permissionKey: 'clients' },
-        { name: 'Add New Lead', href: '/crm/leads/new', icon: UserPlus, permissionKey: 'clients' },
-        { name: 'AI Lead Scraper', href: '/crm/scraper', icon: ShieldCheck, permissionKey: 'clients' },
-        { name: 'Companies', href: '/crm/companies', icon: Layers, permissionKey: 'clients' },
-        { name: 'Contacts', href: '/crm/contacts', icon: UserCheck, permissionKey: 'clients' },
-        { name: 'AI Lead Engine', href: '/crm/ai-leads', icon: TrendingUp, permissionKey: 'clients' },
-        { name: 'AI Sales Assistant', href: '/crm/assistant', icon: MessageSquare, permissionKey: 'clients' },
-        { name: 'Meetings', href: '/crm/meetings', icon: Calendar, permissionKey: 'clients' },
-        { name: 'CRM Quotations', href: '/crm/quotations', icon: Receipt, permissionKey: 'clients' },
-        { name: 'Automations', href: '/crm/automations', icon: Repeat, permissionKey: 'clients' },
-        { name: 'Sales Team & Targets', href: '/crm/team', icon: Users2, permissionKey: 'clients' },
-        { name: 'Sales Reports', href: '/crm/reports', icon: BarChart3, permissionKey: 'clients' },
-        { name: 'CRM Settings', href: '/crm/settings', icon: Sliders, permissionKey: 'clients' },
-      ],
-    },
-    {
-      name: 'Omnichannel',
-      icon: MessageSquare,
-      permissionKey: 'clients',
-      subItems: [
-        { name: 'Unified Inbox', href: '/omnichannel', icon: MessageSquare, permissionKey: 'clients' },
-        { name: 'Channel Connections', href: '/omnichannel/channels', icon: Layers, permissionKey: 'clients' },
-        { name: 'Message Templates', href: '/omnichannel/templates', icon: FileText, permissionKey: 'clients' },
-      ],
-    },
-    {
-      name: 'Service Desk',
-      icon: Shield,
-      permissionKey: 'tickets',
-      subItems: [
-        { name: 'Ticketing Dashboard', href: '/itsm', icon: LayoutGrid, permissionKey: 'tickets' },
-        { name: 'All Tickets', href: '/itsm/tickets', icon: CheckSquare, permissionKey: 'tickets' },
-        { name: 'Unassigned Queue', href: '/itsm/unassigned', icon: Clock, permissionKey: 'tickets' },
-        { name: 'Incidents', href: '/itsm/incidents', icon: ShieldCheck, permissionKey: 'tickets' },
-        { name: 'SLA Management', href: '/itsm/sla', icon: Sliders, permissionKey: 'tickets' },
-        { name: 'IT Assets', href: '/itsm/assets', icon: Layers, permissionKey: 'tickets' },
-        { name: 'Knowledge Base', href: '/itsm/knowledge-base', icon: FileText, permissionKey: 'tickets' },
-        { name: 'Customer Portal', href: '/itsm/portal', icon: Users, permissionKey: 'tickets' },
-        { name: 'Service Reports', href: '/itsm/reports', icon: BarChart3, permissionKey: 'tickets' },
-      ],
-    },
-    {
-      name: 'Finance',
-      icon: CreditCard,
-      permissionKey: 'finance',
-      subItems: [
-        { name: 'Invoice & Quotation', href: '/invoices', icon: Receipt, permissionKey: 'invoices' },
-        { name: 'Expenses Management', href: '/finance/expenses', icon: TrendingDown, permissionKey: 'expenses' },
-        { name: 'Payment Records', href: '/payments', icon: CreditCard, permissionKey: 'payments' },
-        { name: 'Finance Reports', href: '/finance/reports', icon: BarChart3, permissionKey: 'reports' },
-      ],
-    },
-    {
-      name: 'HRMS',
-      icon: UserCheck,
-      permissionKey: 'hrms',
-      subItems: [
-        { name: 'Overview', href: '/hrms', icon: LayoutGrid, permissionKey: 'hrms' },
-        { name: 'Employees', href: '/hrms/employees', icon: Users, permissionKey: 'employees' },
-        { name: 'Attendance', href: '/hrms/attendance', icon: Clock, permissionKey: 'attendance' },
-        { name: 'Leave Management', href: '/hrms/leave', icon: Calendar, permissionKey: 'leave' },
-        { name: 'Payroll', href: '/hrms/payroll', icon: CreditCard, permissionKey: 'payroll' },
-        { name: 'Performance', href: '/hrms/performance', icon: TrendingUp, permissionKey: 'performance' },
-        { name: 'Recruitment', href: '/hrms/recruitment', icon: UserPlus, permissionKey: 'recruitment' },
-        { name: 'Documents', href: '/hrms/documents', icon: FileText, permissionKey: 'documents' },
-        { name: 'Policies', href: '/hrms/policies', icon: ShieldCheck, permissionKey: 'policies' },
-      ],
-    },
-    {
-      name: 'Team',
-      icon: Users2,
-      permissionKey: 'team',
-      subItems: [
-        { name: 'User & Role', href: '/team', icon: Shield, permissionKey: 'users_roles' },
-        { name: 'Create Team', href: '/team/create', icon: UserPlus, permissionKey: 'team_create' },
-        { name: 'Team View', href: '/team/view', icon: Users2, permissionKey: 'team_view' },
-        { name: 'Team Chat', href: '/team/chat', icon: MessageSquare, permissionKey: 'team_chat' },
-      ],
-    },
-    {
-      name: 'Calendar',
-      href: '/calendar',
-      icon: Calendar,
-      permissionKey: 'calendar',
-    },
-    {
-      name: 'Reports',
-      href: '/reports',
-      icon: BarChart3,
-      permissionKey: 'reports_analytics',
-    },
-    {
-      name: 'Settings',
-      href: '/settings',
-      icon: Settings,
-      permissionKey: 'settings',
-      subItems: [
-        { name: 'General Settings', href: '/settings?tab=general', icon: Settings, permissionKey: 'settings' },
-        { name: 'Company Profile', href: '/settings?tab=company', icon: ShieldCheck, permissionKey: 'settings' },
-        { name: 'Invoice Settings', href: '/settings?tab=invoices', icon: FileText, permissionKey: 'settings' },
-        { name: 'Tax Configuration', href: '/invoices/configure-tax', icon: Sliders, permissionKey: 'settings' },
-        { name: 'User & Roles', href: '/team', icon: Users, permissionKey: 'settings' },
-        { name: 'Notification', href: '/settings?tab=notifications', icon: MessageSquare, permissionKey: 'settings' },
-        { name: 'Integrations', href: '/settings?tab=integrations', icon: CheckSquare, permissionKey: 'settings' },
-      ],
-    },
-  ];
+  // Single source of truth: derived directly from NAVIGATION_REGISTRY
+  const masterMenuItems: MenuItem[] = NAVIGATION_REGISTRY.map((mod) => ({
+    name: mod.name,
+    href: mod.href,
+    icon: mod.icon,
+    permissionKey: mod.permissionKey || mod.id,
+    subItems: mod.subItems?.map((sub) => ({
+      name: sub.name,
+      href: sub.href,
+      icon: sub.icon,
+      permissionKey: sub.permissionKey,
+    })),
+  }));
 
   // Effective User: fallback to Super Admin so menus are never empty
   const effectiveUser = currentUser || {
@@ -313,6 +195,7 @@ export default function Sidebar() {
       if (lowerArr.includes(k)) return true;
       // Direct sub-item aliases (e.g. 'tasks' and 'my_tasks' can both unlock task views)
       if (k === 'dashboard' && lowerArr.includes('dashboard_analytics')) return true;
+      if (k === 'organization' && (lowerArr.includes('hrms') || lowerArr.includes('employees') || lowerArr.includes('team_view'))) return true;
       if (k === 'reports_analytics' && (lowerArr.includes('reports') || lowerArr.includes('reports_module'))) return true;
       return false;
     }
@@ -334,10 +217,16 @@ export default function Sidebar() {
   // Helper: check access for a child sub-item strictly
   const checkSubAccess = (sub: SubMenuItem, parentItem: MenuItem): boolean => {
     if (isSuperAdmin) return true;
-    // If the user was granted the whole parent group explicitly (e.g. 'team', 'hrms', 'finance')
+    // If the user was granted the whole parent group explicitly (e.g. 'team', 'hrms', 'finance', 'organization')
     if (parentItem.permissionKey && Array.isArray(userPermissions)) {
       const lowerArr = userPermissions.map((p: any) => String(p).toLowerCase());
       if (lowerArr.includes(parentItem.permissionKey.toLowerCase())) {
+        return true;
+      }
+      if (
+        parentItem.permissionKey.toLowerCase() === 'organization' &&
+        (lowerArr.includes('hrms') || lowerArr.includes('employees') || lowerArr.includes('team_view'))
+      ) {
         return true;
       }
     }
@@ -381,8 +270,15 @@ export default function Sidebar() {
     if (sub.name === 'Invoice & Quotation') {
       return pathname.startsWith('/invoices') || pathname.startsWith('/quotations');
     }
-    if (sub.name === 'User & Role') {
-      return pathname === '/team' || pathname === '/team/users' || pathname.startsWith('/team/users');
+    if (sub.name === 'Users') {
+      return (pathname === '/team' && activeTeamTab !== 'roles') || pathname.startsWith('/team/users');
+    }
+    if (sub.name === 'Role & Permission') {
+      return pathname === '/team' && activeTeamTab === 'roles';
+    }
+    if (sub.href.startsWith('/organization?tab=')) {
+      const tab = sub.href.split('tab=')[1];
+      return pathname === '/organization' && activeOrgTab === tab;
     }
     if (sub.name === 'Overview') return pathname === '/hrms';
     return pathname === sub.href || pathname.startsWith(`${sub.href}/`);
@@ -428,6 +324,11 @@ export default function Sidebar() {
   };
 
   if (pathname === '/login') return null;
+
+  // Dedicated permission-aware sidebar for non-Super-Admin users; Super Admin sidebar below remains 100% unchanged
+  if (!isSuperAdmin) {
+    return <RoleSidebar user={effectiveUser} />;
+  }
 
   return (
     <>
@@ -552,7 +453,20 @@ export default function Sidebar() {
                               <Link
                                 key={sub.name}
                                 href={sub.href}
-                                onClick={() => setIsMobileOpen(false)}
+                                onClick={() => {
+                                  setIsMobileOpen(false);
+                                  if (sub.name === 'Users') {
+                                    setActiveTeamTab('users');
+                                    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('netsec-team-tab', { detail: 'all' }));
+                                  } else if (sub.name === 'Role & Permission') {
+                                    setActiveTeamTab('roles');
+                                    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('netsec-team-tab', { detail: 'roles' }));
+                                  } else if (sub.href.startsWith('/organization?tab=')) {
+                                    const orgTab = sub.href.split('tab=')[1];
+                                    setActiveOrgTab(orgTab);
+                                    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('netsec-org-tab', { detail: orgTab }));
+                                  }
+                                }}
                                 className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all font-medium ${
                                   isSubActive
                                     ? 'bg-[#155EEF] text-white font-semibold shadow-xs'
@@ -730,6 +644,19 @@ export default function Sidebar() {
                         <Link
                           key={sub.name}
                           href={sub.href}
+                          onClick={() => {
+                            if (sub.name === 'Users') {
+                              setActiveTeamTab('users');
+                              if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('netsec-team-tab', { detail: 'all' }));
+                            } else if (sub.name === 'Role & Permission') {
+                              setActiveTeamTab('roles');
+                              if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('netsec-team-tab', { detail: 'roles' }));
+                            } else if (sub.href.startsWith('/organization?tab=')) {
+                              const orgTab = sub.href.split('tab=')[1];
+                              setActiveOrgTab(orgTab);
+                              if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('netsec-org-tab', { detail: orgTab }));
+                            }
+                          }}
                           className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all font-medium ${
                             isSubActive
                               ? 'bg-[#155EEF] text-white font-semibold shadow-xs'

@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+/**
+ * Queue worker entrypoint — the process the admin Queue monitor documents:
+ *
+ *   node scripts/worker
+ *
+ * Long-lived: it opens one BullMQ Worker per queue in src/workers/index.ts and
+ * keeps consuming until stopped. Run it under a supervisor (systemd, pm2,
+ * supervisord). `npm run worker` is the same entrypoint with file watching for
+ * local development.
+ */
+require("./_run").runTsEntrypoint("src/workers/index.ts", "worker")

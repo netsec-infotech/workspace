@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import Header, { showGlobalToast } from '@/components/Header';
-import { useSearchParams } from 'next/navigation';
+import { isSuperAdmin } from '@/utils/rbac';
+import { useSearchParams, useRouter } from 'next/navigation';
 import BankSettingsTab from '@/components/BankSettingsTab';
 import {
   Settings,
@@ -62,6 +63,7 @@ type MainTab =
 
 function SettingsPageContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const tabParam = searchParams?.get('tab');
 
   const resolveTab = (param?: string | null): MainTab => {
@@ -79,6 +81,26 @@ function SettingsPageContent() {
   };
 
   const [activeMainTab, setActiveMainTab] = useState<MainTab>(resolveTab(tabParam));
+  const [canEditSettings, setCanEditSettings] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    const syncRole = () => {
+      const allowed = isSuperAdmin();
+      setCanEditSettings(allowed);
+      setAuthChecked(true);
+      if (!allowed) {
+        router.replace('/employee/settings');
+      }
+    };
+    syncRole();
+    window.addEventListener('netsec-auth-change', syncRole);
+    window.addEventListener('storage', syncRole);
+    return () => {
+      window.removeEventListener('netsec-auth-change', syncRole);
+      window.removeEventListener('storage', syncRole);
+    };
+  }, [router]);
 
   useEffect(() => {
     if (tabParam) {
@@ -86,8 +108,9 @@ function SettingsPageContent() {
     }
   }, [tabParam]);
 
-  // Load persistent settings from PostgreSQL on mount
+  // Load persistent settings from PostgreSQL ONLY for Super Admin
   useEffect(() => {
+    if (!canEditSettings) return;
     async function loadSettings() {
       try {
         const res = await fetch('/api/settings');
@@ -108,7 +131,15 @@ function SettingsPageContent() {
       }
     }
     loadSettings();
-  }, []);
+  }, [canEditSettings]);
+
+  if (!authChecked || !canEditSettings) {
+    return (
+      <div className="p-10 text-center text-xs text-slate-400">
+        Checking access permissions...
+      </div>
+    );
+  }
 
   // -------------------------------------------------------------
   // TAB 1: COMPANY PROFILE STATE & SUB-TABS
@@ -455,6 +486,10 @@ function SettingsPageContent() {
 
   // Generic Save Handler for Sub-pages synced with PostgreSQL Backend
   const handleSaveAll = async (moduleName: string) => {
+    if (!canEditSettings) {
+      showGlobalToast('Access Denied', 'Only Super Admin can change settings.', 'error');
+      return;
+    }
     try {
       const payload = {
         companyProfile,
@@ -470,7 +505,8 @@ function SettingsPageContent() {
       });
 
       if (!res.ok) {
-        throw new Error('Server returned error while updating settings');
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Server returned error while updating settings');
       }
 
       showGlobalToast(
@@ -481,9 +517,9 @@ function SettingsPageContent() {
     } catch (err: any) {
       console.error('Error saving settings to backend:', err);
       showGlobalToast(
-        `${moduleName} Local Update`,
-        'Updated configuration (offline fallback mode active).',
-        'info'
+        `${moduleName} Save Failed`,
+        err?.message || 'Unable to update settings.',
+        'error'
       );
     }
   };
@@ -492,7 +528,7 @@ function SettingsPageContent() {
     <div className="min-h-screen bg-[#F7FAFF] flex flex-col font-sans select-none">
       <Header />
 
-      <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1720px] w-full mx-auto font-sans flex-1">
+      <main className="p-4 sm:p-6 lg:p-8 space-y-6 w-full font-sans flex-1">
         {/* Page Title & Subtitle with Gear Icon */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -507,6 +543,13 @@ function SettingsPageContent() {
             </div>
           </div>
         </div>
+
+        {!canEditSettings && (
+          <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+            <Lock className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>Read-only mode: Only a Super Admin can modify workspace settings.</span>
+          </div>
+        )}
 
         {/* Top Horizontal Navigation Tab Bar (Exact 10 Tabs from image) */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-1.5 shadow-2xs overflow-x-auto sidebar-scrollbar">
